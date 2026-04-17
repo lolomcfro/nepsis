@@ -1,16 +1,23 @@
-# README
+# desktop
 
-## About
+Go + Wails + Svelte desktop app for Nepsis. See the [top-level README](../README.md) for prerequisites and full build instructions.
 
-This is the official Wails Svelte template.
+## Dev mode
 
-## Live Development
+```bash
+wails dev
+```
 
-To run in live development mode, run `wails dev` in the project directory. This will run a Vite development
-server that will provide very fast hot reload of your frontend changes. If you want to develop in a browser
-and have access to your Go methods, there is also a dev server that runs on http://localhost:34115. Connect
-to this in your browser, and you can call your Go code from devtools.
+Starts the Go backend and a Vite dev server with hot reload. App opens automatically. Connect a browser to `http://localhost:34115` for DevTools access to Go methods.
 
-## Building
+## Build
 
-To build a redistributable, production mode package, use `wails build`.
+```bash
+wails build
+```
+
+Produces a single binary under `build/bin/` with the frontend, ADB binaries, and SoberAdmin APK embedded.
+
+## Frontend
+
+The Svelte source is in `frontend/src/`. In-app documentation lives in `frontend/src/docs/` as plain Markdown files.
