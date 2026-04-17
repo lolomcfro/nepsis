@@ -8,11 +8,12 @@ import android.content.Intent
 import java.io.File
 
 class CommandReceiver : BroadcastReceiver() {
+    private fun escapeJson(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-    private fun escapeJson(s: String): String =
-        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val admin = ComponentName(context, AdminReceiver::class.java)
         val policyManager = PolicyManager(context, dpm, admin)

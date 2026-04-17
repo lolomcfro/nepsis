@@ -8,15 +8,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
-import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
-import org.mockito.MockitoAnnotations
 import org.mockito.junit.MockitoJUnitRunner
 import org.mockito.kotlin.eq
 
 @RunWith(MockitoJUnitRunner::class)
 class PolicyManagerTest {
-
     @Mock
     private lateinit var context: Context
 
@@ -50,7 +47,7 @@ class PolicyManagerTest {
         policyManager.applyRestrictions()
         verify(dpm).addUserRestriction(
             eq(admin),
-            eq(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+            eq(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES),
         )
     }
 }

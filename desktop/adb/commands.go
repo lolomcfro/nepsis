@@ -176,8 +176,31 @@ func (c *Commands) CheckAccounts() error {
 	return nil
 }
 
+// checkExistingDeviceOwner returns a user-friendly error if any device owner is
+// already set, nil otherwise. Fails open on runner error.
+func (c *Commands) checkExistingDeviceOwner() error {
+	out, err := c.runner.Run("shell", "dpm", "list-owners")
+	if err != nil {
+		return nil // can't check; the actual set-device-owner call will fail if needed
+	}
+	out = strings.TrimSpace(out)
+	if strings.Contains(out, "com.sober.admin") {
+		return fmt.Errorf("Accountability Mode is already active on this phone")
+	}
+	// Only report "another app" if output contains "/" (Android component name format).
+	// This avoids false positives from unexpected empty-owner output formats.
+	if strings.Contains(out, "/") {
+		return fmt.Errorf("Another app is controlling this phone. It must be removed before Sober can be set up")
+	}
+	return nil
+}
+
 // SetDeviceOwner grants Device Owner to SoberAdmin.
 func (c *Commands) SetDeviceOwner() error {
+	if err := c.checkExistingDeviceOwner(); err != nil {
+		return err
+	}
+
 	const maxRetries = 5
 	var out string
 	var err error
@@ -351,6 +374,18 @@ func (c *Commands) ClearDeviceOwner() error {
 		time.Sleep(250 * time.Millisecond)
 	}
 	return fmt.Errorf("device owner not removed within 10 seconds")
+}
+
+// GetDeviceInfo returns the human-readable device model name and Android OS
+// version by reading standard system properties. Returns empty strings on error.
+func (c *Commands) GetDeviceInfo() (model string, androidVersion string) {
+	if out, err := c.runner.Run("shell", "getprop", "ro.product.model"); err == nil {
+		model = strings.TrimSpace(out)
+	}
+	if out, err := c.runner.Run("shell", "getprop", "ro.build.version.release"); err == nil {
+		androidVersion = strings.TrimSpace(out)
+	}
+	return
 }
 
 // ParseAppList parses the JSON app list written by LIST_APPS.
