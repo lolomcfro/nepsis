@@ -1,117 +1,128 @@
 <script lang="ts">
-  import { getApps, getKnownStores, hideApp, showApp, uninstallApp } from '../lib/wails'
-  import type { App } from '../lib/wails'
+  import {
+    getApps,
+    getKnownStores,
+    hideApp,
+    showApp,
+    uninstallApp,
+  } from "../lib/wails";
+  import type { App } from "../lib/wails";
 
-  export let connected: boolean
+  export let connected: boolean;
 
-  let apps: App[] = []
-  let knownStores = new Set<string>()
-  let loading = false
-  let error = ''
-  let search = ''
-  let acting = new Set<string>()
-  let confirmDelete: App | null = null
-  let deleting = false
+  let apps: App[] = [];
+  let knownStores = new Set<string>();
+  let loading = false;
+  let error = "";
+  let search = "";
+  let acting = new Set<string>();
+  let confirmDelete: App | null = null;
+  let deleting = false;
 
-  $: storeApps = apps.filter(a => knownStores.has(a.package))
-  $: regularApps = apps.filter(a => !knownStores.has(a.package))
+  $: storeApps = apps.filter((a) => knownStores.has(a.package));
+  $: regularApps = apps.filter((a) => !knownStores.has(a.package));
 
-  $: filteredStoreApps = storeApps.filter(a =>
-    a.label.toLowerCase().includes(search.toLowerCase()) ||
-    a.package.toLowerCase().includes(search.toLowerCase())
-  )
-  $: filteredRegularApps = regularApps.filter(a =>
-    a.label.toLowerCase().includes(search.toLowerCase()) ||
-    a.package.toLowerCase().includes(search.toLowerCase())
-  )
+  $: filteredStoreApps = storeApps.filter(
+    (a) =>
+      a.label.toLowerCase().includes(search.toLowerCase()) ||
+      a.package.toLowerCase().includes(search.toLowerCase()),
+  );
+  $: filteredRegularApps = regularApps.filter(
+    (a) =>
+      a.label.toLowerCase().includes(search.toLowerCase()) ||
+      a.package.toLowerCase().includes(search.toLowerCase()),
+  );
 
-  $: totalFiltered = filteredStoreApps.length + filteredRegularApps.length
+  $: totalFiltered = filteredStoreApps.length + filteredRegularApps.length;
 
-  let visibilityFilter: 'all' | 'visible' | 'hidden' = 'all'
+  let visibilityFilter: "all" | "visible" | "hidden" = "all";
 
-  $: visibleFilteredRegularApps = filteredRegularApps.filter(a => {
-    if (visibilityFilter === 'visible') return !a.hidden
-    if (visibilityFilter === 'hidden') return a.hidden
-    return true
-  })
+  $: visibleFilteredRegularApps = filteredRegularApps.filter((a) => {
+    if (visibilityFilter === "visible") return !a.hidden;
+    if (visibilityFilter === "hidden") return a.hidden;
+    return true;
+  });
 
-  $: visibleFilteredStoreApps = filteredStoreApps.filter(a => {
-    if (visibilityFilter === 'visible') return !a.hidden
-    if (visibilityFilter === 'hidden') return a.hidden
-    return true
-  })
+  $: visibleFilteredStoreApps = filteredStoreApps.filter((a) => {
+    if (visibilityFilter === "visible") return !a.hidden;
+    if (visibilityFilter === "hidden") return a.hidden;
+    return true;
+  });
 
   function cycleFilter() {
-    if (visibilityFilter === 'all') visibilityFilter = 'visible'
-    else if (visibilityFilter === 'visible') visibilityFilter = 'hidden'
-    else visibilityFilter = 'all'
+    if (visibilityFilter === "all") visibilityFilter = "visible";
+    else if (visibilityFilter === "visible") visibilityFilter = "hidden";
+    else visibilityFilter = "all";
   }
 
   async function load() {
-    if (!connected) return
-    loading = true
-    error = ''
+    if (!connected) return;
+    loading = true;
+    error = "";
     try {
-      const [fetchedApps, stores] = await Promise.all([getApps(), getKnownStores()])
-      apps = fetchedApps
-      knownStores = new Set(stores)
+      const [fetchedApps, stores] = await Promise.all([
+        getApps(),
+        getKnownStores(),
+      ]);
+      apps = fetchedApps;
+      knownStores = new Set(stores);
     } catch (e: any) {
-      error = e?.message ?? String(e)
+      error = e?.message ?? String(e);
     } finally {
-      loading = false
+      loading = false;
     }
   }
 
   async function hide(app: App) {
-    if (acting.has(app.package)) return
-    acting = new Set([...acting, app.package])
-    error = ''
+    if (acting.has(app.package)) return;
+    acting = new Set([...acting, app.package]);
+    error = "";
     try {
-      await hideApp(app.package)
-      app.hidden = true
-      apps = [...apps]
+      await hideApp(app.package);
+      app.hidden = true;
+      apps = [...apps];
     } catch (e: any) {
-      error = `Failed to hide ${app.label}: ${e?.message ?? e}`
+      error = `Failed to hide ${app.label}: ${e?.message ?? e}`;
     } finally {
-      acting = new Set([...acting].filter(p => p !== app.package))
+      acting = new Set([...acting].filter((p) => p !== app.package));
     }
   }
 
   async function show(app: App) {
-    if (acting.has(app.package)) return
-    acting = new Set([...acting, app.package])
-    error = ''
+    if (acting.has(app.package)) return;
+    acting = new Set([...acting, app.package]);
+    error = "";
     try {
-      await showApp(app.package)
-      app.hidden = false
-      const fresh = await getApps()
-      const updated = fresh.find(a => a.package === app.package)
-      if (updated) app.icon = updated.icon
-      apps = [...apps]
+      await showApp(app.package);
+      app.hidden = false;
+      const fresh = await getApps();
+      const updated = fresh.find((a) => a.package === app.package);
+      if (updated) app.icon = updated.icon;
+      apps = [...apps];
     } catch (e: any) {
-      error = `Failed to show ${app.label}: ${e?.message ?? e}`
+      error = `Failed to show ${app.label}: ${e?.message ?? e}`;
     } finally {
-      acting = new Set([...acting].filter(p => p !== app.package))
+      acting = new Set([...acting].filter((p) => p !== app.package));
     }
   }
 
   async function doDelete() {
-    if (!confirmDelete || deleting) return
-    deleting = true
-    error = ''
-    const app = confirmDelete
+    if (!confirmDelete || deleting) return;
+    deleting = true;
+    error = "";
+    const app = confirmDelete;
     try {
-      await uninstallApp(app.package)
-      apps = apps.filter(a => a.package !== app.package)
-      confirmDelete = null
+      await uninstallApp(app.package);
+      apps = apps.filter((a) => a.package !== app.package);
+      confirmDelete = null;
     } catch (e: any) {
-      error = `Failed to delete ${app.label}: ${e?.message ?? e}`
+      error = `Failed to delete ${app.label}: ${e?.message ?? e}`;
     } finally {
-      deleting = false
+      deleting = false;
     }
   }
 
-  $: if (connected) load()
+  $: if (connected) load();
 </script>
 
 <div class="apps-tab">
@@ -119,9 +130,26 @@
     <div class="hero-title">Manage Apps</div>
     <div class="hero-controls">
       <div class="search-wrap">
-        <svg class="search-icon" width="12" height="12" viewBox="0 0 12 12" fill="none">
-          <circle cx="5" cy="5" r="3.5" stroke="currentColor" stroke-width="1.3"/>
-          <path d="M8 8l2 2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        <svg
+          class="search-icon"
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="none"
+        >
+          <circle
+            cx="5"
+            cy="5"
+            r="3.5"
+            stroke="currentColor"
+            stroke-width="1.3"
+          />
+          <path
+            d="M8 8l2 2"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linecap="round"
+          />
         </svg>
         <input
           class="search-input"
@@ -131,10 +159,18 @@
         />
       </div>
       <button class="filter-pill" on:click={cycleFilter}>
-        {visibilityFilter === 'all' ? 'All' : visibilityFilter === 'visible' ? 'Visible' : 'Hidden'}
+        {visibilityFilter === "all"
+          ? "All"
+          : visibilityFilter === "visible"
+            ? "Visible"
+            : "Hidden"}
       </button>
-      <button class="refresh-btn" on:click={load} disabled={loading || !connected}>
-        {loading ? 'Loading…' : 'Refresh'}
+      <button
+        class="refresh-btn"
+        on:click={load}
+        disabled={loading || !connected}
+      >
+        {loading ? "Loading…" : "Refresh"}
       </button>
     </div>
   </div>
@@ -153,17 +189,22 @@
   {:else if apps.length === 0}
     <p class="hint">No apps found.</p>
   {:else}
-
     {#if visibleFilteredStoreApps.length > 0}
       <div class="section-header">App Stores — Auto-hidden</div>
       <ul class="app-list">
         {#each visibleFilteredStoreApps as app (app.package)}
           <li class="app-row" class:hidden-app={app.hidden}>
-            <div class="app-icon-placeholder">{app.label.charAt(0).toUpperCase()}</div>
+            <div class="app-icon-placeholder">
+              {app.label.charAt(0).toUpperCase()}
+            </div>
             <span class="app-name">{app.label}</span>
             <span class="store-tag">Store</span>
-            <span class="badge" class:badge-visible={!app.hidden} class:badge-hidden={app.hidden}>
-              {app.hidden ? 'Hidden' : 'Visible'}
+            <span
+              class="badge"
+              class:badge-visible={!app.hidden}
+              class:badge-hidden={app.hidden}
+            >
+              {app.hidden ? "Hidden" : "Visible"}
             </span>
             {#if app.hidden}
               <button
@@ -171,7 +212,7 @@
                 disabled={acting.has(app.package)}
                 on:click={() => show(app)}
               >
-                {acting.has(app.package) ? '…' : 'Show'}
+                {acting.has(app.package) ? "…" : "Show"}
               </button>
             {:else}
               <button
@@ -179,7 +220,7 @@
                 disabled={acting.has(app.package)}
                 on:click={() => hide(app)}
               >
-                {acting.has(app.package) ? '…' : 'Hide'}
+                {acting.has(app.package) ? "…" : "Hide"}
               </button>
             {/if}
           </li>
@@ -192,10 +233,16 @@
       <ul class="app-list">
         {#each visibleFilteredRegularApps as app (app.package)}
           <li class="app-row" class:hidden-app={app.hidden}>
-            <div class="app-icon-placeholder">{app.label.charAt(0).toUpperCase()}</div>
+            <div class="app-icon-placeholder">
+              {app.label.charAt(0).toUpperCase()}
+            </div>
             <span class="app-name">{app.label}</span>
-            <span class="badge" class:badge-visible={!app.hidden} class:badge-hidden={app.hidden}>
-              {app.hidden ? 'Hidden' : 'Visible'}
+            <span
+              class="badge"
+              class:badge-visible={!app.hidden}
+              class:badge-hidden={app.hidden}
+            >
+              {app.hidden ? "Hidden" : "Visible"}
             </span>
             {#if app.hidden}
               <button
@@ -203,7 +250,7 @@
                 disabled={acting.has(app.package)}
                 on:click={() => show(app)}
               >
-                {acting.has(app.package) ? '…' : 'Show'}
+                {acting.has(app.package) ? "…" : "Show"}
               </button>
             {:else}
               <button
@@ -211,13 +258,13 @@
                 disabled={acting.has(app.package)}
                 on:click={() => hide(app)}
               >
-                {acting.has(app.package) ? '…' : 'Hide'}
+                {acting.has(app.package) ? "…" : "Hide"}
               </button>
             {/if}
             <button
               class="btn-delete"
               disabled={acting.has(app.package)}
-              on:click={() => confirmDelete = app}
+              on:click={() => (confirmDelete = app)}
             >
               Delete
             </button>
@@ -225,14 +272,20 @@
         {/each}
       </ul>
     {/if}
-
   {/if}
 </div>
 
 {#if confirmDelete}
-  <div class="modal-overlay" on:click|self={() => { if (!deleting) confirmDelete = null }}>
+  <div
+    class="modal-overlay"
+    on:click|self={() => {
+      if (!deleting) confirmDelete = null;
+    }}
+  >
     <div class="modal-dialog">
-      <p class="modal-title">Are you sure you want to delete {confirmDelete.label}?</p>
+      <p class="modal-title">
+        Are you sure you want to delete {confirmDelete.label}?
+      </p>
       <p class="modal-body">
         This will completely uninstall the app from the device.<br />
         It cannot be restored without reinstalling.
@@ -241,16 +294,12 @@
         <button
           class="modal-cancel"
           disabled={deleting}
-          on:click={() => confirmDelete = null}
+          on:click={() => (confirmDelete = null)}
         >
           Cancel
         </button>
-        <button
-          class="modal-delete"
-          disabled={deleting}
-          on:click={doDelete}
-        >
-          {deleting ? 'Deleting…' : 'Delete'}
+        <button class="modal-delete" disabled={deleting} on:click={doDelete}>
+          {deleting ? "Deleting…" : "Delete"}
         </button>
       </div>
     </div>
@@ -258,10 +307,16 @@
 {/if}
 
 <style>
-  .apps-tab { max-width: 700px; }
+  .apps-tab {
+    max-width: 700px;
+  }
 
   .tab-hero {
-    background: linear-gradient(135deg, var(--bg-hero-start), var(--bg-hero-end));
+    background: linear-gradient(
+      135deg,
+      var(--bg-hero-start),
+      var(--bg-hero-end)
+    );
     padding: 16px 18px 14px;
     border-bottom: 1px solid var(--border-hero);
     flex-shrink: 0;
@@ -283,7 +338,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    background: rgba(255,255,255,0.6);
+    background: rgba(255, 255, 255, 0.6);
     border: 1px solid var(--border-hero);
     border-radius: 7px;
     height: 28px;
@@ -291,9 +346,11 @@
     color: var(--text-muted);
   }
   :global([data-theme="dark"]) .search-wrap {
-    background: rgba(255,255,255,0.05);
+    background: rgba(255, 255, 255, 0.05);
   }
-  .search-icon { flex-shrink: 0; }
+  .search-icon {
+    flex-shrink: 0;
+  }
   .search-input {
     border: none;
     background: transparent;
@@ -302,7 +359,9 @@
     outline: none;
     width: 100%;
   }
-  .search-input::placeholder { color: var(--text-muted); }
+  .search-input::placeholder {
+    color: var(--text-muted);
+  }
   .filter-pill {
     height: 28px;
     padding: 0 12px;
@@ -327,8 +386,13 @@
     white-space: nowrap;
     transition: opacity 0.15s;
   }
-  .refresh-btn:hover:not(:disabled) { opacity: 0.8; }
-  .refresh-btn:disabled { opacity: 0.5; cursor: default; }
+  .refresh-btn:hover:not(:disabled) {
+    opacity: 0.8;
+  }
+  .refresh-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
 
   .error-banner {
     display: flex;
@@ -351,9 +415,15 @@
     cursor: pointer;
     font-size: 12px;
   }
-  .error-banner button:hover { opacity: 0.8; }
+  .error-banner button:hover {
+    opacity: 0.8;
+  }
 
-  .hint { color: var(--text-muted); font-size: 14px; margin-top: 8px; }
+  .hint {
+    color: var(--text-muted);
+    font-size: 14px;
+    margin-top: 8px;
+  }
 
   .section-header {
     font-size: 11px;
@@ -363,7 +433,11 @@
     margin: 16px 0 6px;
   }
 
-  .app-list { list-style: none; padding: 0; margin: 0; }
+  .app-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
   .app-row {
     display: flex;
     align-items: center;
@@ -373,7 +447,9 @@
     border-bottom: 1px solid var(--border);
     transition: opacity 0.12s;
   }
-  .app-row.hidden-app { opacity: 0.55; }
+  .app-row.hidden-app {
+    opacity: 0.55;
+  }
   .app-icon-placeholder {
     width: 20px;
     height: 20px;
@@ -433,7 +509,9 @@
     flex-shrink: 0;
   }
 
-  .btn-hide, .btn-show, .btn-delete {
+  .btn-hide,
+  .btn-show,
+  .btn-delete {
     padding: 5px 12px;
     border-radius: 5px;
     font-size: 13px;
@@ -441,7 +519,9 @@
     flex-shrink: 0;
     transition: background 0.12s;
   }
-  .btn-hide:disabled, .btn-show:disabled, .btn-delete:disabled {
+  .btn-hide:disabled,
+  .btn-show:disabled,
+  .btn-delete:disabled {
     opacity: 0.5;
     cursor: default;
   }
@@ -451,21 +531,27 @@
     border: 1px solid var(--border-btn-action);
     color: var(--text-btn-action);
   }
-  .btn-hide:hover:not(:disabled) { opacity: 0.8; }
+  .btn-hide:hover:not(:disabled) {
+    opacity: 0.8;
+  }
 
   .btn-show {
     background: var(--color-success-bg);
     border: 1px solid var(--color-success-border);
     color: var(--color-success-text);
   }
-  .btn-show:hover:not(:disabled) { opacity: 0.8; }
+  .btn-show:hover:not(:disabled) {
+    opacity: 0.8;
+  }
 
   .btn-delete {
     background: var(--bg-btn-danger);
     border: 1px solid var(--border-btn-danger);
     color: var(--text-btn-danger);
   }
-  .btn-delete:hover:not(:disabled) { opacity: 0.8; }
+  .btn-delete:hover:not(:disabled) {
+    opacity: 0.8;
+  }
 
   /* Modal */
   .modal-overlay {
@@ -512,8 +598,13 @@
     cursor: pointer;
     transition: opacity 0.12s;
   }
-  .modal-cancel:hover:not(:disabled) { opacity: 0.8; }
-  .modal-cancel:disabled { opacity: 0.5; cursor: default; }
+  .modal-cancel:hover:not(:disabled) {
+    opacity: 0.8;
+  }
+  .modal-cancel:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
 
   .modal-delete {
     padding: 8px 18px;
@@ -525,6 +616,11 @@
     cursor: pointer;
     transition: opacity 0.12s;
   }
-  .modal-delete:hover:not(:disabled) { opacity: 0.85; }
-  .modal-delete:disabled { opacity: 0.5; cursor: default; }
+  .modal-delete:hover:not(:disabled) {
+    opacity: 0.85;
+  }
+  .modal-delete:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
 </style>

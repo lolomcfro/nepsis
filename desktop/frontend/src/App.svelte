@@ -1,117 +1,147 @@
 <!-- desktop/frontend/src/App.svelte -->
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import { getConnectionStatus, isDeviceOwnerInstalled, onConnectionChange, onAdminVersionMismatch, updateAdmin, getKnownStores, hideApp, getDeviceInfo } from './lib/wails'
-  import type { ConnectionStatus } from './lib/wails'
-  import Sidebar from './components/Sidebar.svelte'
-  import StatusBar from './components/StatusBar.svelte'
-  import SetupTab from './components/SetupTab.svelte'
-  import AppsTab from './components/AppsTab.svelte'
-  import InstallTab from './components/InstallTab.svelte'
-  import DocsTab from './components/DocsTab.svelte'
+  import { onMount } from "svelte";
+  import {
+    getConnectionStatus,
+    isDeviceOwnerInstalled,
+    onConnectionChange,
+    onAdminVersionMismatch,
+    updateAdmin,
+    getKnownStores,
+    hideApp,
+    getDeviceInfo,
+  } from "./lib/wails";
+  import type { ConnectionStatus } from "./lib/wails";
+  import Sidebar from "./components/Sidebar.svelte";
+  import StatusBar from "./components/StatusBar.svelte";
+  import SetupTab from "./components/SetupTab.svelte";
+  import AppsTab from "./components/AppsTab.svelte";
+  import InstallTab from "./components/InstallTab.svelte";
+  import DocsTab from "./components/DocsTab.svelte";
 
-  let activeTab = 'apps'
-  let connected = false
-  let serial = ''
-  let deviceModel = ''
-  let androidVersion = ''
-  let deviceOwnerInstalled = false
+  let activeTab = "apps";
+  let connected = false;
+  let serial = "";
+  let deviceModel = "";
+  let androidVersion = "";
+  let deviceOwnerInstalled = false;
 
-  let versionMismatch: { installedVersion: number, bundledVersion: number } | null = null
-  let updateState: 'idle' | 'updating' | 'success' | 'error' = 'idle'
-  let updateError = ''
+  let versionMismatch: {
+    installedVersion: number;
+    bundledVersion: number;
+  } | null = null;
+  let updateState: "idle" | "updating" | "success" | "error" = "idle";
+  let updateError = "";
 
   async function handleUpdate() {
-    updateState = 'updating'
+    updateState = "updating";
     try {
-      await updateAdmin()
-      updateState = 'success'
-      setTimeout(() => { versionMismatch = null; updateState = 'idle' }, 2000)
+      await updateAdmin();
+      updateState = "success";
+      setTimeout(() => {
+        versionMismatch = null;
+        updateState = "idle";
+      }, 2000);
     } catch (e: any) {
-      updateError = e?.message ?? String(e)
-      updateState = 'error'
+      updateError = e?.message ?? String(e);
+      updateState = "error";
     }
   }
 
   async function handleSetupComplete() {
-    deviceOwnerInstalled = true
-    activeTab = 'apps'
+    deviceOwnerInstalled = true;
+    activeTab = "apps";
     try {
-      const stores = await getKnownStores()
-      await Promise.allSettled(stores.map(pkg => hideApp(pkg)))
+      const stores = await getKnownStores();
+      await Promise.allSettled(stores.map((pkg) => hideApp(pkg)));
     } catch {}
   }
 
   function handleResetComplete() {
-    deviceOwnerInstalled = false
+    deviceOwnerInstalled = false;
   }
 
   onMount(async () => {
-    const status = await getConnectionStatus()
-    connected = status.connected
-    serial = status.serial
+    const status = await getConnectionStatus();
+    connected = status.connected;
+    serial = status.serial;
 
     if (connected) {
-      const [doInstalled, info] = await Promise.all([isDeviceOwnerInstalled(), getDeviceInfo()])
-      deviceOwnerInstalled = doInstalled
-      deviceModel = info.model
-      androidVersion = info.androidVersion
-      activeTab = deviceOwnerInstalled ? 'apps' : 'setup'
+      const [doInstalled, info] = await Promise.all([
+        isDeviceOwnerInstalled(),
+        getDeviceInfo(),
+      ]);
+      deviceOwnerInstalled = doInstalled;
+      deviceModel = info.model;
+      androidVersion = info.androidVersion;
+      activeTab = deviceOwnerInstalled ? "apps" : "setup";
     }
 
     onAdminVersionMismatch((info) => {
-      versionMismatch = info
-      updateState = 'idle'
-    })
+      versionMismatch = info;
+      updateState = "idle";
+    });
 
     onConnectionChange(async (status: ConnectionStatus) => {
-      connected = status.connected
-      serial = status.serial
+      connected = status.connected;
+      serial = status.serial;
       if (connected) {
-        const [doInstalled, info] = await Promise.all([isDeviceOwnerInstalled(), getDeviceInfo()])
-        deviceOwnerInstalled = doInstalled
-        deviceModel = info.model
-        androidVersion = info.androidVersion
-        activeTab = deviceOwnerInstalled ? 'apps' : 'setup'
+        const [doInstalled, info] = await Promise.all([
+          isDeviceOwnerInstalled(),
+          getDeviceInfo(),
+        ]);
+        deviceOwnerInstalled = doInstalled;
+        deviceModel = info.model;
+        androidVersion = info.androidVersion;
+        activeTab = deviceOwnerInstalled ? "apps" : "setup";
       } else {
-        deviceOwnerInstalled = false
-        deviceModel = ''
-        androidVersion = ''
+        deviceOwnerInstalled = false;
+        deviceModel = "";
+        androidVersion = "";
       }
-    })
-  })
+    });
+  });
 </script>
 
 <div class="app">
-  <Sidebar {activeTab} on:navigate={(e) => activeTab = e.detail} />
+  <Sidebar {activeTab} on:navigate={(e) => (activeTab = e.detail)} />
 
   <div class="main">
     {#if versionMismatch}
       <div class="update-banner">
-        {#if updateState === 'idle'}
+        {#if updateState === "idle"}
           SoberAdmin update available (v{versionMismatch.installedVersion} → v{versionMismatch.bundledVersion})
           <button on:click={handleUpdate}>Update</button>
-          <button class="dismiss" on:click={() => versionMismatch = null}>✕</button>
-        {:else if updateState === 'updating'}
+          <button class="dismiss" on:click={() => (versionMismatch = null)}
+            >✕</button
+          >
+        {:else if updateState === "updating"}
           Updating SoberAdmin…
-        {:else if updateState === 'success'}
+        {:else if updateState === "success"}
           SoberAdmin updated successfully.
-        {:else if updateState === 'error'}
+        {:else if updateState === "error"}
           Update failed: {updateError}
           <button on:click={handleUpdate}>Retry</button>
-          <button class="dismiss" on:click={() => versionMismatch = null}>✕</button>
+          <button class="dismiss" on:click={() => (versionMismatch = null)}
+            >✕</button
+          >
         {/if}
       </div>
     {/if}
 
     <div class="content">
-      {#if activeTab === 'setup'}
-        <SetupTab {connected} {deviceOwnerInstalled} on:setupcomplete={handleSetupComplete} on:resetcomplete={handleResetComplete} />
-      {:else if activeTab === 'apps'}
+      {#if activeTab === "setup"}
+        <SetupTab
+          {connected}
+          {deviceOwnerInstalled}
+          on:setupcomplete={handleSetupComplete}
+          on:resetcomplete={handleResetComplete}
+        />
+      {:else if activeTab === "apps"}
         <AppsTab {connected} />
-      {:else if activeTab === 'install'}
+      {:else if activeTab === "install"}
         <InstallTab {connected} />
-      {:else if activeTab === 'docs'}
+      {:else if activeTab === "docs"}
         <DocsTab />
       {/if}
     </div>
@@ -163,6 +193,12 @@
     cursor: pointer;
     font-size: 12px;
   }
-  .update-banner button:hover { opacity: 0.85; }
-  .update-banner button.dismiss { border-color: var(--border); color: var(--text-muted); margin-left: auto; }
+  .update-banner button:hover {
+    opacity: 0.85;
+  }
+  .update-banner button.dismiss {
+    border-color: var(--border);
+    color: var(--text-muted);
+    margin-left: auto;
+  }
 </style>

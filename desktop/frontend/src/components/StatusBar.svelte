@@ -1,12 +1,12 @@
 <!-- desktop/frontend/src/components/StatusBar.svelte -->
 <script lang="ts">
-  export let connected: boolean = false
-  export let serial: string = ''
-  export let deviceModel: string = ''
-  export let androidVersion: string = ''
+  export let connected: boolean = false;
+  export let serial: string = "";
+  export let deviceModel: string = "";
+  export let androidVersion: string = "";
 
-  $: displayName = deviceModel || serial
-  $: osLabel = androidVersion ? `Android ${androidVersion}` : 'Android'
+  $: displayName = deviceModel || serial;
+  $: osLabel = androidVersion ? `Android ${androidVersion}` : "Android";
 </script>
 
 <div class="status-bar">
@@ -65,7 +65,9 @@
     color: var(--text-muted);
   }
 
-  .spacer { flex: 1; }
+  .spacer {
+    flex: 1;
+  }
 
   .conn-label {
     font-size: 10px;
@@ -73,7 +75,9 @@
     color: var(--text-muted);
   }
 
-  .conn-label.connected { color: #4ade80; }
+  .conn-label.connected {
+    color: #4ade80;
+  }
 
   .no-device {
     font-size: 11px;

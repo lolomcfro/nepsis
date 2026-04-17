@@ -3,6 +3,7 @@
 ## "No phone connected"
 
 The app cannot detect a device. Check:
+
 - USB cable is connected and not a charge-only cable
 - USB debugging is enabled on the device (Settings → Developer options)
 - You approved the USB debugging prompt on the device

@@ -1,30 +1,30 @@
 <!-- desktop/frontend/src/components/Sidebar.svelte -->
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher } from "svelte";
 
-  export let activeTab: string = 'setup'
+  export let activeTab: string = "setup";
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher();
 
-  let darkMode = document.documentElement.getAttribute('data-theme') === 'dark'
+  let darkMode = document.documentElement.getAttribute("data-theme") === "dark";
 
   function navigate(tab: string) {
-    dispatch('navigate', tab)
+    dispatch("navigate", tab);
   }
 
   function toggleTheme() {
-    darkMode = !darkMode
-    const theme = darkMode ? 'dark' : 'light'
-    document.documentElement.setAttribute('data-theme', theme)
-    localStorage.setItem('theme', theme)
+    darkMode = !darkMode;
+    const theme = darkMode ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("theme", theme);
   }
 
   const tabs = [
-    { id: 'setup',   label: 'Setup',   icon: 'setup'   },
-    { id: 'apps',    label: 'Apps',    icon: 'apps'    },
-    { id: 'install', label: 'Install', icon: 'install' },
-    { id: 'docs',    label: 'Docs',    icon: 'docs'    },
-  ]
+    { id: "setup", label: "Setup", icon: "setup" },
+    { id: "apps", label: "Apps", icon: "apps" },
+    { id: "install", label: "Install", icon: "install" },
+    { id: "docs", label: "Docs", icon: "docs" },
+  ];
 </script>
 
 <aside class="sidebar">
@@ -41,29 +41,103 @@
         on:click={() => navigate(tab.id)}
         aria-label={tab.label}
       >
-        {#if tab.icon === 'setup'}
+        {#if tab.icon === "setup"}
           <svg width="17" height="17" viewBox="0 0 16 16" fill="none">
-            <rect x="1" y="1" width="6" height="6" rx="1.5" fill="currentColor"/>
-            <rect x="9" y="1" width="6" height="6" rx="1.5" fill="currentColor" opacity=".4"/>
-            <rect x="1" y="9" width="6" height="6" rx="1.5" fill="currentColor" opacity=".4"/>
-            <rect x="9" y="9" width="6" height="6" rx="1.5" fill="currentColor" opacity=".4"/>
+            <rect
+              x="1"
+              y="1"
+              width="6"
+              height="6"
+              rx="1.5"
+              fill="currentColor"
+            />
+            <rect
+              x="9"
+              y="1"
+              width="6"
+              height="6"
+              rx="1.5"
+              fill="currentColor"
+              opacity=".4"
+            />
+            <rect
+              x="1"
+              y="9"
+              width="6"
+              height="6"
+              rx="1.5"
+              fill="currentColor"
+              opacity=".4"
+            />
+            <rect
+              x="9"
+              y="9"
+              width="6"
+              height="6"
+              rx="1.5"
+              fill="currentColor"
+              opacity=".4"
+            />
           </svg>
-        {:else if tab.icon === 'apps'}
+        {:else if tab.icon === "apps"}
           <svg width="17" height="17" viewBox="0 0 16 16" fill="none">
-            <rect x="1" y="1" width="6" height="6" rx="1.5" fill="currentColor"/>
-            <rect x="9" y="1" width="6" height="6" rx="1.5" fill="currentColor"/>
-            <rect x="1" y="9" width="6" height="6" rx="1.5" fill="currentColor"/>
-            <rect x="9" y="9" width="6" height="6" rx="1.5" fill="currentColor"/>
+            <rect
+              x="1"
+              y="1"
+              width="6"
+              height="6"
+              rx="1.5"
+              fill="currentColor"
+            />
+            <rect
+              x="9"
+              y="1"
+              width="6"
+              height="6"
+              rx="1.5"
+              fill="currentColor"
+            />
+            <rect
+              x="1"
+              y="9"
+              width="6"
+              height="6"
+              rx="1.5"
+              fill="currentColor"
+            />
+            <rect
+              x="9"
+              y="9"
+              width="6"
+              height="6"
+              rx="1.5"
+              fill="currentColor"
+            />
           </svg>
-        {:else if tab.icon === 'install'}
+        {:else if tab.icon === "install"}
           <svg width="17" height="17" viewBox="0 0 16 16" fill="none">
-            <path d="M8 2v8M5 7l3 3 3-3M2 12h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path
+              d="M8 2v8M5 7l3 3 3-3M2 12h12"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
-        {:else if tab.icon === 'docs'}
+        {:else if tab.icon === "docs"}
           <svg width="17" height="17" viewBox="0 0 16 16" fill="none">
-            <path d="M4 2h6l3 3v9H4V2z" stroke="currentColor" stroke-width="1.3"/>
-            <path d="M10 2v3h3" stroke="currentColor" stroke-width="1.3"/>
-            <path d="M6 7h5M6 9.5h4M6 12h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            <path
+              d="M4 2h6l3 3v9H4V2z"
+              stroke="currentColor"
+              stroke-width="1.3"
+            />
+            <path d="M10 2v3h3" stroke="currentColor" stroke-width="1.3" />
+            <path
+              d="M6 7h5M6 9.5h4M6 12h3"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+            />
           </svg>
         {/if}
       </button>
@@ -73,7 +147,7 @@
   <div class="bottom">
     <button
       class="theme-toggle"
-      title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
       on:click={toggleTheme}
       aria-label="Toggle theme"
     >
@@ -131,7 +205,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.12s, color 0.12s;
+    transition:
+      background 0.12s,
+      color 0.12s;
   }
 
   .nav-btn:hover {
@@ -181,6 +257,6 @@
     height: 12px;
     background: white;
     border-radius: 50%;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   }
 </style>
