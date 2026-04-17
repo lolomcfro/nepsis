@@ -15,7 +15,6 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class ContactsManagerTest {
-
     private lateinit var context: android.content.Context
     private lateinit var manager: ContactsManager
 
@@ -71,13 +70,20 @@ class ContactsManagerTest {
         val count = manager.importFromVcf(exportFile)
         assertTrue("Expected at least 1 import, got $count", count >= 1)
 
-        val cursor = context.contentResolver.query(
-            ContactsContract.Contacts.CONTENT_URI,
-            arrayOf(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
-            null, null, null
-        )
+        val cursor =
+            context.contentResolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
+                null,
+                null,
+                null,
+            )
         var found = false
-        cursor?.use { while (it.moveToNext()) { if (it.getString(0) == "Dave Export") found = true } }
+        cursor?.use {
+            while (it.moveToNext()) {
+                if (it.getString(0) == "Dave Export") found = true
+            }
+        }
         assertTrue("Expected Dave Export to be restored", found)
     }
 
@@ -101,19 +107,23 @@ class ContactsManagerTest {
     @Test
     fun `importFromVcf does not match non-phone typed lines`() {
         // ADR and PHOTO lines must not be treated as phone numbers
-        val vcf = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Eve\r\n" +
-                  "ADR;TYPE=HOME:;;123 Main St;City;ST;12345;US\r\n" +
-                  "TEL:+15550005555\r\n" +
-                  "END:VCARD\r\n"
+        val vcf =
+            "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Eve\r\n" +
+                "ADR;TYPE=HOME:;;123 Main St;City;ST;12345;US\r\n" +
+                "TEL:+15550005555\r\n" +
+                "END:VCARD\r\n"
         val file = File(context.cacheDir, "nonphone.vcf")
         file.writeText(vcf)
         manager.importFromVcf(file)
 
-        val phoneCursor = context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-            null, null, null
-        )
+        val phoneCursor =
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null,
+                null,
+                null,
+            )
         var count = 0
         phoneCursor?.use { while (it.moveToNext()) count++ }
         assertEquals("Expected exactly 1 phone number (not the ADR line)", 1, count)
@@ -123,21 +133,21 @@ class ContactsManagerTest {
         ctx: android.content.Context,
         name: String,
         phones: List<String>,
-        emails: List<String>
+        emails: List<String>,
     ) {
         val ops = ArrayList<ContentProviderOperation>()
         ops.add(
             ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
                 .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
                 .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null)
-                .build()
+                .build(),
         )
         ops.add(
             ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
                 .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
                 .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
                 .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name)
-                .build()
+                .build(),
         )
         for (phone in phones) {
             ops.add(
@@ -145,7 +155,7 @@ class ContactsManagerTest {
                     .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
                     .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
                     .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, phone)
-                    .build()
+                    .build(),
             )
         }
         for (email in emails) {
@@ -154,7 +164,7 @@ class ContactsManagerTest {
                     .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
                     .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE)
                     .withValue(ContactsContract.CommonDataKinds.Email.ADDRESS, email)
-                    .build()
+                    .build(),
             )
         }
         ctx.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)

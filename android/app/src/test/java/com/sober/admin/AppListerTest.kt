@@ -1,6 +1,6 @@
 package com.sober.admin
 
-import org.junit.Assert.*
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -8,7 +8,6 @@ import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class AppListerTest {
-
     @Test
     fun `buildAppEntry produces valid JSON entry`() {
         val context = RuntimeEnvironment.getApplication()
@@ -23,10 +22,11 @@ class AppListerTest {
     fun `buildJsonArray wraps entries in array`() {
         val context = RuntimeEnvironment.getApplication()
         val lister = AppLister(context)
-        val entries = listOf(
-            lister.buildAppEntry("com.foo", "Foo", false, ""),
-            lister.buildAppEntry("com.bar", "Bar", true, "")
-        )
+        val entries =
+            listOf(
+                lister.buildAppEntry("com.foo", "Foo", false, ""),
+                lister.buildAppEntry("com.bar", "Bar", true, ""),
+            )
         val json = lister.buildJsonArray(entries)
         assertTrue(json.startsWith("["))
         assertTrue(json.endsWith("]"))

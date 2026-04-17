@@ -8,9 +8,8 @@ import android.os.UserManager
 class PolicyManager(
     private val context: Context,
     private val dpm: DevicePolicyManager,
-    private val admin: ComponentName
+    private val admin: ComponentName,
 ) {
-
     fun hideApp(packageName: String) {
         dpm.setApplicationHidden(admin, packageName, true)
     }

@@ -9,7 +9,6 @@ import android.util.Base64
 import java.io.ByteArrayOutputStream
 
 class AppLister(private val context: Context) {
-
     private val pm: PackageManager = context.packageManager
 
     private fun encodeIcon(pkg: String): String {
@@ -33,43 +32,52 @@ class AppLister(private val context: Context) {
      * thread (e.g. via goAsync) to avoid ANR on the main broadcast receiver thread.
      */
     fun listAppsAsJson(hiddenChecker: (String) -> Boolean): String {
-        val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-        }
+        val launcherIntent =
+            Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
 
         // Visible apps (standard launcher query)
-        val visiblePackages = pm.queryIntentActivities(launcherIntent, 0)
-            .map { it.activityInfo.packageName }
-            .toSet()
+        val visiblePackages =
+            pm.queryIntentActivities(launcherIntent, 0)
+                .map { it.activityInfo.packageName }
+                .toSet()
 
         // Hidden apps: Device Owner can enumerate all installed packages.
         // MATCH_UNINSTALLED_PACKAGES is required to see apps hidden via setApplicationHidden()
         // on Android 9+, as those apps are invisible to PackageManager with flag 0.
-        val hiddenPackages = pm.getInstalledApplications(PackageManager.MATCH_UNINSTALLED_PACKAGES)
-            .map { it.packageName }
-            .filter { pkg -> !visiblePackages.contains(pkg) && hiddenChecker(pkg) }
-            .toSet()
+        val hiddenPackages =
+            pm.getInstalledApplications(PackageManager.MATCH_UNINSTALLED_PACKAGES)
+                .map { it.packageName }
+                .filter { pkg -> !visiblePackages.contains(pkg) && hiddenChecker(pkg) }
+                .toSet()
 
-        val entries = (visiblePackages + hiddenPackages)
-            .map { pkg ->
-                val label = try {
-                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)).toString()
-                } catch (e: PackageManager.NameNotFoundException) {
-                    pkg
+        val entries =
+            (visiblePackages + hiddenPackages)
+                .map { pkg ->
+                    val label =
+                        try {
+                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)).toString()
+                        } catch (e: PackageManager.NameNotFoundException) {
+                            pkg
+                        }
+                    Triple(label, pkg, hiddenChecker(pkg))
                 }
-                Triple(label, pkg, hiddenChecker(pkg))
-            }
-            .sortedBy { (label, _, _) -> label.lowercase() }
-            .map { (label, pkg, hidden) -> buildAppEntry(pkg, label, hidden, encodeIcon(pkg)) }
+                .sortedBy { (label, _, _) -> label.lowercase() }
+                .map { (label, pkg, hidden) -> buildAppEntry(pkg, label, hidden, encodeIcon(pkg)) }
 
         return buildJsonArray(entries)
     }
 
-    fun buildAppEntry(pkg: String, label: String, hidden: Boolean, icon: String): String {
+    fun buildAppEntry(
+        pkg: String,
+        label: String,
+        hidden: Boolean,
+        icon: String,
+    ): String {
         val escapedLabel = label.replace("\\", "\\\\").replace("\"", "\\\"")
         return """{"package":"$pkg","label":"$escapedLabel","icon":"$icon","hidden":$hidden}"""
     }
 
     fun buildJsonArray(entries: List<String>): String = "[${entries.joinToString(",")}]"
-
 }

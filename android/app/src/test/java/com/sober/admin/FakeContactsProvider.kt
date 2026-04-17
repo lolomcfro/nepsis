@@ -25,21 +25,23 @@ import android.provider.ContactsContract
  * raw_contact._id is used as the "contact_id" in phone/email queries.
  */
 class FakeContactsProvider : ContentProvider() {
-
     private lateinit var db: SQLiteDatabase
 
     private class DbHelper(ctx: android.content.Context?) : SQLiteOpenHelper(ctx, null, null, 1) {
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("""
+            db.execSQL(
+                """
                 CREATE TABLE raw_contacts (
                     _id INTEGER PRIMARY KEY AUTOINCREMENT,
                     account_type TEXT,
                     account_name TEXT,
                     deleted INTEGER DEFAULT 0
                 )
-            """.trimIndent())
+                """.trimIndent(),
+            )
             // data1 stores the primary value for all mimetypes (name, phone number, email address)
-            db.execSQL("""
+            db.execSQL(
+                """
                 CREATE TABLE data (
                     _id INTEGER PRIMARY KEY AUTOINCREMENT,
                     raw_contact_id INTEGER NOT NULL,
@@ -49,9 +51,15 @@ class FakeContactsProvider : ContentProvider() {
                     data3 TEXT,
                     data4 TEXT
                 )
-            """.trimIndent())
+                """.trimIndent(),
+            )
         }
-        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {}
+
+        override fun onUpgrade(
+            db: SQLiteDatabase,
+            old: Int,
+            new: Int,
+        ) {}
     }
 
     override fun onCreate(): Boolean {
@@ -61,7 +69,10 @@ class FakeContactsProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String? = null
 
-    override fun insert(uri: Uri, values: ContentValues?): Uri? {
+    override fun insert(
+        uri: Uri,
+        values: ContentValues?,
+    ): Uri? {
         if (values == null) return null
         return when {
             isRawContacts(uri) -> {
@@ -87,22 +98,36 @@ class FakeContactsProvider : ContentProvider() {
     }
 
     override fun query(
-        uri: Uri, projection: Array<String>?,
-        selection: String?, selectionArgs: Array<String>?, sortOrder: String?
+        uri: Uri,
+        projection: Array<String>?,
+        selection: String?,
+        selectionArgs: Array<String>?,
+        sortOrder: String?,
     ): Cursor? {
         return when {
             isContactsView(uri) -> queryContactsView(projection)
-            isRawContacts(uri) -> db.query(
-                "raw_contacts", projection,
-                if (selection != null) "$selection AND deleted=0" else "deleted=0",
-                selectionArgs, null, null, sortOrder
-            )
-            isPhoneData(uri) -> queryTypedData(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE, selection, selectionArgs
-            )
-            isEmailData(uri) -> queryTypedData(
-                ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE, selection, selectionArgs
-            )
+            isRawContacts(uri) ->
+                db.query(
+                    "raw_contacts",
+                    projection,
+                    if (selection != null) "$selection AND deleted=0" else "deleted=0",
+                    selectionArgs,
+                    null,
+                    null,
+                    sortOrder,
+                )
+            isPhoneData(uri) ->
+                queryTypedData(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE,
+                    selection,
+                    selectionArgs,
+                )
+            isEmailData(uri) ->
+                queryTypedData(
+                    ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE,
+                    selection,
+                    selectionArgs,
+                )
             isData(uri) -> db.query("data", projection, selection, selectionArgs, null, null, sortOrder)
             else -> null
         }
@@ -115,25 +140,27 @@ class FakeContactsProvider : ContentProvider() {
      */
     private fun queryContactsView(projection: Array<String>?): Cursor {
         // Build SELECT columns from the projection (default: _id and display_name)
-        val selectCols = if (projection.isNullOrEmpty()) {
-            "rc._id AS _id, COALESCE(d.data1, '') AS display_name"
-        } else {
-            projection.joinToString(", ") { col ->
-                when (col) {
-                    "_id" -> "rc._id AS _id"
-                    "display_name" -> "COALESCE(d.data1, '') AS display_name"
-                    else -> "''"  // unknown columns return empty
+        val selectCols =
+            if (projection.isNullOrEmpty()) {
+                "rc._id AS _id, COALESCE(d.data1, '') AS display_name"
+            } else {
+                projection.joinToString(", ") { col ->
+                    when (col) {
+                        "_id" -> "rc._id AS _id"
+                        "display_name" -> "COALESCE(d.data1, '') AS display_name"
+                        else -> "''" // unknown columns return empty
+                    }
                 }
             }
-        }
-        val sql = """
+        val sql =
+            """
             SELECT $selectCols
             FROM raw_contacts rc
             LEFT JOIN data d ON d.raw_contact_id = rc._id
                 AND d.mimetype = '${ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE}'
             WHERE rc.deleted = 0
             GROUP BY rc._id
-        """.trimIndent()
+            """.trimIndent()
         return db.rawQuery(sql, null)
     }
 
@@ -143,28 +170,37 @@ class FakeContactsProvider : ContentProvider() {
      * Returns rows with data1 aliased as "data1" and raw_contact_id aliased as "contact_id".
      */
     private fun queryTypedData(
-        mimetype: String, selection: String?, selectionArgs: Array<String>?
+        mimetype: String,
+        selection: String?,
+        selectionArgs: Array<String>?,
     ): Cursor {
-        val where = buildString {
-            append("mimetype = ?")
-            if (!selection.isNullOrBlank()) {
-                // Translate "contact_id = ?" to "raw_contact_id = ?"
-                val xlated = selection.replace("contact_id", "raw_contact_id")
-                append(" AND $xlated")
+        val where =
+            buildString {
+                append("mimetype = ?")
+                if (!selection.isNullOrBlank()) {
+                    // Translate "contact_id = ?" to "raw_contact_id = ?"
+                    val xlated = selection.replace("contact_id", "raw_contact_id")
+                    append(" AND $xlated")
+                }
             }
-        }
-        val args: Array<String> = if (selectionArgs != null) {
-            arrayOf(mimetype, *selectionArgs)
-        } else {
-            arrayOf(mimetype)
-        }
+        val args: Array<String> =
+            if (selectionArgs != null) {
+                arrayOf(mimetype, *selectionArgs)
+            } else {
+                arrayOf(mimetype)
+            }
         // Return data1 column (used for both NUMBER and ADDRESS) plus raw_contact_id as contact_id
         return db.rawQuery(
-            "SELECT data1, raw_contact_id AS contact_id FROM data WHERE $where", args
+            "SELECT data1, raw_contact_id AS contact_id FROM data WHERE $where",
+            args,
         )
     }
 
-    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int {
+    override fun delete(
+        uri: Uri,
+        selection: String?,
+        selectionArgs: Array<String>?,
+    ): Int {
         return when {
             isRawContacts(uri) -> {
                 // Soft-delete all raw contacts (ignore selection for simplicity in tests)
@@ -179,7 +215,12 @@ class FakeContactsProvider : ContentProvider() {
         }
     }
 
-    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int = 0
+    override fun update(
+        uri: Uri,
+        values: ContentValues?,
+        selection: String?,
+        selectionArgs: Array<String>?,
+    ): Int = 0
 
     override fun applyBatch(operations: ArrayList<ContentProviderOperation>): Array<ContentProviderResult> {
         val results = Array<ContentProviderResult>(operations.size) { ContentProviderResult(0) }
@@ -192,17 +233,13 @@ class FakeContactsProvider : ContentProvider() {
     // URI matchers — order matters: check more specific paths first
     private fun isContactsView(uri: Uri) =
         uri.authority == ContactsContract.AUTHORITY &&
-        uri.path?.let { it.startsWith("/contacts") && !it.startsWith("/contacts_corp") } == true
+            uri.path?.let { it.startsWith("/contacts") && !it.startsWith("/contacts_corp") } == true
 
-    private fun isRawContacts(uri: Uri) =
-        uri.authority == ContactsContract.AUTHORITY && uri.path?.startsWith("/raw_contacts") == true
+    private fun isRawContacts(uri: Uri) = uri.authority == ContactsContract.AUTHORITY && uri.path?.startsWith("/raw_contacts") == true
 
-    private fun isPhoneData(uri: Uri) =
-        uri.authority == ContactsContract.AUTHORITY && uri.path?.startsWith("/data/phones") == true
+    private fun isPhoneData(uri: Uri) = uri.authority == ContactsContract.AUTHORITY && uri.path?.startsWith("/data/phones") == true
 
-    private fun isEmailData(uri: Uri) =
-        uri.authority == ContactsContract.AUTHORITY && uri.path?.startsWith("/data/emails") == true
+    private fun isEmailData(uri: Uri) = uri.authority == ContactsContract.AUTHORITY && uri.path?.startsWith("/data/emails") == true
 
-    private fun isData(uri: Uri) =
-        uri.authority == ContactsContract.AUTHORITY && uri.path?.startsWith("/data") == true
+    private fun isData(uri: Uri) = uri.authority == ContactsContract.AUTHORITY && uri.path?.startsWith("/data") == true
 }
