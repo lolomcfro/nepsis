@@ -536,7 +536,7 @@ func TestClearDeviceOwner(t *testing.T) {
 		fake := &callTrackingRunner{
 			responses: map[string]string{
 				"broadcast":   "",
-				"list-owners": "{}",  // no device owner
+				"list-owners": "{}", // no device owner
 			},
 		}
 		c := adb.NewCommands(fake)
