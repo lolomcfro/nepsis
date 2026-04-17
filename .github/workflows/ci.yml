@@ -46,6 +46,18 @@ jobs:
           path: desktop/assets/
       - name: Place APK
         run: mv desktop/assets/app-release.apk desktop/assets/sober-admin.apk
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install frontend dependencies
+        working-directory: desktop/frontend
+        run: npm ci
+      - name: Check frontend formatting (Prettier)
+        working-directory: desktop/frontend
+        run: npx prettier --check .
+      - name: Build frontend
+        working-directory: desktop/frontend
+        run: npm run build
       - uses: actions/setup-go@v5
         with:
           go-version-file: desktop/go.mod
@@ -59,15 +71,6 @@ jobs:
       - name: Run Go tests
         working-directory: desktop
         run: go test ./...
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Install frontend dependencies
-        working-directory: desktop/frontend
-        run: npm ci
-      - name: Check frontend formatting (Prettier)
-        working-directory: desktop/frontend
-        run: npx prettier --check .
       - name: Install system dependencies
         run: sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Install Wails
