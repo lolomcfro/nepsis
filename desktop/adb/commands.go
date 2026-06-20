@@ -81,7 +81,7 @@ func (c *Commands) UninstallApp(pkg string) error {
 	return nil
 }
 
-// ApplyRestrictions broadcasts APPLY_RESTRICTIONS to enforce DISALLOW_INSTALL_UNKNOWN_SOURCES.
+// ApplyRestrictions broadcasts APPLY_RESTRICTIONS to enforce DISALLOW_INSTALL_UNKNOWN_SOURCES and DISALLOW_INSTALL_APPS.
 func (c *Commands) ApplyRestrictions() error {
 	_, err := c.runner.Run(
 		"shell", "am", "broadcast",

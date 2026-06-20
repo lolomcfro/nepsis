@@ -24,5 +24,10 @@ class PolicyManager(
 
     fun applyRestrictions() {
         dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        // Prevents the user from installing apps via Play Store while keeping
+        // Play Store's background services (Play Integrity) accessible to other apps.
+        // setApplicationHidden() on com.android.vending disables its service components,
+        // causing Firebase App Check / Play Integrity to return PLAY_STORE_NOT_FOUND.
+        dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_APPS)
     }
 }
