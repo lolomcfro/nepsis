@@ -32,6 +32,8 @@
             <intent-filter>
                 <action android:name="com.sober.HIDE_APP"/>
                 <action android:name="com.sober.SHOW_APP"/>
+                <action android:name="com.sober.SUSPEND_APP"/>
+                <action android:name="com.sober.UNSUSPEND_APP"/>
                 <action android:name="com.sober.LIST_APPS"/>
                 <action android:name="com.sober.APPLY_RESTRICTIONS"/>
                 <action android:name="com.sober.EXPORT_CONTACTS"/>

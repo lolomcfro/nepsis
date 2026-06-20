@@ -68,6 +68,29 @@ func (c *Commands) ShowApp(pkg string) error {
 	return err
 }
 
+// SuspendApp suspends the given package. The app shows a "suspended" dialog
+// when tapped but its background services (including Play Integrity) remain accessible.
+func (c *Commands) SuspendApp(pkg string) error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.SUSPEND_APP",
+		"-n", "com.sober.admin/.CommandReceiver",
+		"--es", "package", pkg,
+	)
+	return err
+}
+
+// UnsuspendApp restores a previously suspended package to normal operation.
+func (c *Commands) UnsuspendApp(pkg string) error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.UNSUSPEND_APP",
+		"-n", "com.sober.admin/.CommandReceiver",
+		"--es", "package", pkg,
+	)
+	return err
+}
+
 // UninstallApp uninstalls the given package.
 func (c *Commands) UninstallApp(pkg string) error {
 	_, err := c.runner.Run(
