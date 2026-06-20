@@ -27,6 +27,14 @@ class CommandReceiver : BroadcastReceiver() {
                 val pkg = intent.getStringExtra("package") ?: return
                 policyManager.showApp(pkg)
             }
+            "com.sober.SUSPEND_APP" -> {
+                val pkg = intent.getStringExtra("package") ?: return
+                policyManager.suspendApp(pkg)
+            }
+            "com.sober.UNSUSPEND_APP" -> {
+                val pkg = intent.getStringExtra("package") ?: return
+                policyManager.unsuspendApp(pkg)
+            }
             "com.sober.APPLY_RESTRICTIONS" -> {
                 policyManager.applyRestrictions()
             }

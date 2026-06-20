@@ -22,6 +22,14 @@ class PolicyManager(
         return dpm.isApplicationHidden(admin, packageName)
     }
 
+    fun suspendApp(packageName: String) {
+        dpm.setPackagesSuspended(admin, arrayOf(packageName), true)
+    }
+
+    fun unsuspendApp(packageName: String) {
+        dpm.setPackagesSuspended(admin, arrayOf(packageName), false)
+    }
+
     fun applyRestrictions() {
         dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
     }
