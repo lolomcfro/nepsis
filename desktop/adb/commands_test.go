@@ -41,6 +41,99 @@ func TestShowApp(t *testing.T) {
 	}
 }
 
+func TestSuspendApp(t *testing.T) {
+	fake := &fakeRunner{}
+	c := adb.NewCommands(fake)
+	err := c.SuspendApp("com.android.vending")
+	if err != nil {
+		t.Fatalf("SuspendApp error: %v", err)
+	}
+	call := strings.Join(fake.calls[0], " ")
+	if !strings.Contains(call, "com.sober.SUSPEND_APP") {
+		t.Errorf("expected SUSPEND_APP broadcast, got: %s", call)
+	}
+	if !strings.Contains(call, "com.android.vending") {
+		t.Errorf("expected package in broadcast, got: %s", call)
+	}
+}
+
+func TestUnsuspendApp(t *testing.T) {
+	fake := &fakeRunner{}
+	c := adb.NewCommands(fake)
+	err := c.UnsuspendApp("com.android.vending")
+	if err != nil {
+		t.Fatalf("UnsuspendApp error: %v", err)
+	}
+	call := strings.Join(fake.calls[0], " ")
+	if !strings.Contains(call, "com.sober.UNSUSPEND_APP") {
+		t.Errorf("expected UNSUSPEND_APP broadcast, got: %s", call)
+	}
+}
+
+func TestAllowInstalls(t *testing.T) {
+	fake := &fakeRunner{}
+	c := adb.NewCommands(fake)
+	err := c.AllowInstalls()
+	if err != nil {
+		t.Fatalf("AllowInstalls error: %v", err)
+	}
+	call := strings.Join(fake.calls[0], " ")
+	if !strings.Contains(call, "com.sober.ALLOW_INSTALLS") {
+		t.Errorf("expected ALLOW_INSTALLS broadcast, got: %s", call)
+	}
+}
+
+func TestBlockInstalls(t *testing.T) {
+	fake := &fakeRunner{}
+	c := adb.NewCommands(fake)
+	err := c.BlockInstalls()
+	if err != nil {
+		t.Fatalf("BlockInstalls error: %v", err)
+	}
+	call := strings.Join(fake.calls[0], " ")
+	if !strings.Contains(call, "com.sober.BLOCK_INSTALLS") {
+		t.Errorf("expected BLOCK_INSTALLS broadcast, got: %s", call)
+	}
+}
+
+func TestGetInstallsBlockedTrue(t *testing.T) {
+	fake := &fakeRunner{output: `Broadcasting: Intent { act=com.sober.GET_INSTALLS_BLOCKED }
+Broadcast completed: result=0, data="true"`}
+	c := adb.NewCommands(fake)
+	blocked, err := c.GetInstallsBlocked()
+	if err != nil {
+		t.Fatalf("GetInstallsBlocked error: %v", err)
+	}
+	if !blocked {
+		t.Errorf("expected blocked=true, got false")
+	}
+	call := strings.Join(fake.calls[0], " ")
+	if !strings.Contains(call, "com.sober.GET_INSTALLS_BLOCKED") {
+		t.Errorf("expected GET_INSTALLS_BLOCKED broadcast, got: %s", call)
+	}
+}
+
+func TestGetInstallsBlockedFalse(t *testing.T) {
+	fake := &fakeRunner{output: `Broadcast completed: result=0, data="false"`}
+	c := adb.NewCommands(fake)
+	blocked, err := c.GetInstallsBlocked()
+	if err != nil {
+		t.Fatalf("GetInstallsBlocked error: %v", err)
+	}
+	if blocked {
+		t.Errorf("expected blocked=false, got true")
+	}
+}
+
+func TestGetInstallsBlockedNoResultData(t *testing.T) {
+	fake := &fakeRunner{output: "Broadcast completed: result=0"}
+	c := adb.NewCommands(fake)
+	_, err := c.GetInstallsBlocked()
+	if err == nil {
+		t.Fatal("expected error when broadcast returns no result data")
+	}
+}
+
 func TestInstallAPK(t *testing.T) {
 	fake := &fakeRunner{output: "Success"}
 	c := adb.NewCommands(fake)

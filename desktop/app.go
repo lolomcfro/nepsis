@@ -146,6 +146,49 @@ func (a *App) ShowApp(pkg string) error {
 	return a.appManager.ShowApp(pkg)
 }
 
+// SuspendApp suspends the given package, blocking its UI while keeping its
+// background services (e.g. Play Integrity) alive. Used for app stores instead
+// of HideApp, which disables all of the package's components.
+func (a *App) SuspendApp(pkg string) error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.appManager.SuspendApp(pkg)
+}
+
+// UnsuspendApp restores a previously suspended package to normal operation.
+func (a *App) UnsuspendApp(pkg string) error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.appManager.UnsuspendApp(pkg)
+}
+
+// AllowInstalls lifts the device-wide restriction blocking app installs.
+func (a *App) AllowInstalls() error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.commands.AllowInstalls()
+}
+
+// BlockInstalls re-applies the device-wide restriction blocking app installs.
+func (a *App) BlockInstalls() error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.commands.BlockInstalls()
+}
+
+// GetInstallsBlocked reports whether the device-wide install restriction is
+// currently active.
+func (a *App) GetInstallsBlocked() (bool, error) {
+	if !a.connected {
+		return false, fmt.Errorf("no phone connected")
+	}
+	return a.commands.GetInstallsBlocked()
+}
+
 // UninstallApp uninstalls the given package.
 func (a *App) UninstallApp(pkg string) error {
 	if !a.connected {
@@ -366,8 +409,14 @@ func (a *App) RunReset() error {
 	}
 	for _, app := range apps {
 		if app.Hidden {
+			// Hidden may mean setApplicationHidden or setPackagesSuspended (store
+			// apps use suspend). Call both restores unconditionally — each is a
+			// no-op if that particular mechanism was never applied to this app.
 			if err := a.appManager.ShowApp(app.Package); err != nil {
 				return fmt.Errorf("show %s: %w", app.Package, err)
+			}
+			if err := a.appManager.UnsuspendApp(app.Package); err != nil {
+				return fmt.Errorf("unsuspend %s: %w", app.Package, err)
 			}
 		}
 	}

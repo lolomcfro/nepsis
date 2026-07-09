@@ -34,6 +34,9 @@
                 <action android:name="com.sober.SHOW_APP"/>
                 <action android:name="com.sober.SUSPEND_APP"/>
                 <action android:name="com.sober.UNSUSPEND_APP"/>
+                <action android:name="com.sober.ALLOW_INSTALLS"/>
+                <action android:name="com.sober.BLOCK_INSTALLS"/>
+                <action android:name="com.sober.GET_INSTALLS_BLOCKED"/>
                 <action android:name="com.sober.LIST_APPS"/>
                 <action android:name="com.sober.APPLY_RESTRICTIONS"/>
                 <action android:name="com.sober.EXPORT_CONTACTS"/>

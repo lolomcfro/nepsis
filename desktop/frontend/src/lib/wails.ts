@@ -5,6 +5,9 @@ import {
   GetApps,
   HideApp,
   ShowApp,
+  AllowInstalls,
+  BlockInstalls,
+  GetInstallsBlocked,
   InstallAPK,
   IsDeviceOwnerInstalled,
   OpenFileDialog,
@@ -51,6 +54,21 @@ export const getDeviceInfo = (): Promise<DeviceInfo> => GetDeviceInfo();
 export const getApps = (): Promise<App[]> => GetApps();
 export const hideApp = (pkg: string): Promise<void> => HideApp(pkg);
 export const showApp = (pkg: string): Promise<void> => ShowApp(pkg);
+export const allowInstalls = (): Promise<void> => AllowInstalls();
+export const blockInstalls = (): Promise<void> => BlockInstalls();
+export const getInstallsBlocked = (): Promise<boolean> => GetInstallsBlocked();
+
+// App stores (Play Store, etc.) can't be suspended on real devices — Android
+// refuses to suspend Play Store specifically because it's the OS's package
+// verifier, and setPackagesSuspended() fails silently rather than erroring.
+// hideApp is also wrong for stores: it disables all of the package's
+// components, including the background services other apps depend on for
+// Play Integrity attestation. The one lever that actually works is the
+// device-wide install restriction — Play Store shows its own admin-blocked
+// screen when it's active. This is a single device-wide switch, not a
+// per-package property, so all store rows share this one state.
+export const disableStore = (): Promise<void> => blockInstalls();
+export const enableStore = (): Promise<void> => allowInstalls();
 export const installAPK = (path: string): Promise<void> => InstallAPK(path);
 export const openFileDialog = (): Promise<string> => OpenFileDialog();
 export const isDeviceOwnerInstalled = (): Promise<boolean> =>

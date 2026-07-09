@@ -3,6 +3,7 @@ package adb
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -102,6 +103,50 @@ func (c *Commands) UninstallApp(pkg string) error {
 		return fmt.Errorf("uninstall %s: %w", pkg, err)
 	}
 	return nil
+}
+
+// AllowInstalls broadcasts ALLOW_INSTALLS to lift the device-wide DISALLOW_INSTALL_APPS
+// restriction, letting the user install apps again (e.g. via a re-enabled Play Store).
+func (c *Commands) AllowInstalls() error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.ALLOW_INSTALLS",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	return err
+}
+
+// BlockInstalls broadcasts BLOCK_INSTALLS to re-apply the device-wide
+// DISALLOW_INSTALL_APPS restriction.
+func (c *Commands) BlockInstalls() error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.BLOCK_INSTALLS",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	return err
+}
+
+// installsBlockedResultRe extracts the "data" field am broadcast prints for an
+// ordered broadcast's final result, e.g. `Broadcast completed: result=0, data="true"`.
+var installsBlockedResultRe = regexp.MustCompile(`data="(true|false)"`)
+
+// GetInstallsBlocked broadcasts GET_INSTALLS_BLOCKED and reads the receiver's
+// answer back from the ordered broadcast's result data.
+func (c *Commands) GetInstallsBlocked() (bool, error) {
+	out, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.GET_INSTALLS_BLOCKED",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	if err != nil {
+		return false, err
+	}
+	m := installsBlockedResultRe.FindStringSubmatch(out)
+	if m == nil {
+		return false, fmt.Errorf("GET_INSTALLS_BLOCKED: no result data in broadcast output: %s", out)
+	}
+	return m[1] == "true", nil
 }
 
 // ApplyRestrictions broadcasts APPLY_RESTRICTIONS to enforce DISALLOW_INSTALL_UNKNOWN_SOURCES and DISALLOW_INSTALL_APPS.

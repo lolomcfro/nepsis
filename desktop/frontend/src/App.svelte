@@ -7,8 +7,6 @@
     onConnectionChange,
     onAdminVersionMismatch,
     updateAdmin,
-    getKnownStores,
-    hideApp,
     getDeviceInfo,
   } from "./lib/wails";
   import type { ConnectionStatus } from "./lib/wails";
@@ -48,13 +46,11 @@
     }
   }
 
-  async function handleSetupComplete() {
+  function handleSetupComplete() {
+    // Installs are already blocked device-wide by RunInstall's
+    // ApplyRestrictions call — no per-app action needed for stores here.
     deviceOwnerInstalled = true;
     activeTab = "apps";
-    try {
-      const stores = await getKnownStores();
-      await Promise.allSettled(stores.map((pkg) => hideApp(pkg)));
-    } catch {}
   }
 
   function handleResetComplete() {
