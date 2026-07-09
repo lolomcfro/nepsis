@@ -164,20 +164,50 @@ func (a *App) UnsuspendApp(pkg string) error {
 	return a.appManager.UnsuspendApp(pkg)
 }
 
-// AllowInstalls lifts the device-wide restriction blocking app installs.
+// AllowInstalls lifts the device-wide restriction blocking app installs and
+// unhides known store apps (Play Store, Galaxy Store, etc.) so they can be
+// opened again.
 func (a *App) AllowInstalls() error {
 	if !a.connected {
 		return fmt.Errorf("no phone connected")
 	}
-	return a.commands.AllowInstalls()
+	if err := a.commands.AllowInstalls(); err != nil {
+		return err
+	}
+	return a.showKnownStores()
 }
 
-// BlockInstalls re-applies the device-wide restriction blocking app installs.
+// BlockInstalls re-applies the device-wide restriction blocking app installs
+// and hides known store apps (Play Store, Galaxy Store, etc.) so they can't
+// be opened at all, not just blocked from installing.
 func (a *App) BlockInstalls() error {
 	if !a.connected {
 		return fmt.Errorf("no phone connected")
 	}
-	return a.commands.BlockInstalls()
+	if err := a.commands.BlockInstalls(); err != nil {
+		return err
+	}
+	return a.hideKnownStores()
+}
+
+// hideKnownStores hides every known store app via setApplicationHidden.
+func (a *App) hideKnownStores() error {
+	for _, pkg := range adb.GetKnownStoreList() {
+		if err := a.appManager.HideApp(pkg); err != nil {
+			return fmt.Errorf("hide %s: %w", pkg, err)
+		}
+	}
+	return nil
+}
+
+// showKnownStores unhides every known store app.
+func (a *App) showKnownStores() error {
+	for _, pkg := range adb.GetKnownStoreList() {
+		if err := a.appManager.ShowApp(pkg); err != nil {
+			return fmt.Errorf("show %s: %w", pkg, err)
+		}
+	}
+	return nil
 }
 
 // GetInstallsBlocked reports whether the device-wide install restriction is
@@ -315,6 +345,9 @@ func (a *App) RunInstall() error {
 	}
 	if err := a.commands.ApplyRestrictions(); err != nil {
 		return fmt.Errorf("apply restrictions: %w", err)
+	}
+	if err := a.hideKnownStores(); err != nil {
+		return fmt.Errorf("hide known stores: %w", err)
 	}
 	cfg, _ := config.Load()
 	cfg.SetupMode = "device_owner"
