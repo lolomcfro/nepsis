@@ -4,6 +4,9 @@
     getKnownStores,
     hideApp,
     showApp,
+    disableStore,
+    enableStore,
+    getInstallsBlocked,
     uninstallApp,
   } from "../lib/wails";
   import type { App } from "../lib/wails";
@@ -12,10 +15,15 @@
 
   let apps: App[] = [];
   let knownStores = new Set<string>();
+  // Install-blocking is a single device-wide restriction, not a per-app
+  // property, so all store rows share this one piece of state rather than
+  // each tracking their own hidden/suspended flag.
+  let installsBlocked = false;
   let loading = false;
   let error = "";
   let search = "";
   let acting = new Set<string>();
+  let storeActing = false;
   let confirmDelete: App | null = null;
   let deleting = false;
 
@@ -43,9 +51,9 @@
     return true;
   });
 
-  $: visibleFilteredStoreApps = filteredStoreApps.filter((a) => {
-    if (visibilityFilter === "visible") return !a.hidden;
-    if (visibilityFilter === "hidden") return a.hidden;
+  $: visibleFilteredStoreApps = filteredStoreApps.filter(() => {
+    if (visibilityFilter === "visible") return !installsBlocked;
+    if (visibilityFilter === "hidden") return installsBlocked;
     return true;
   });
 
@@ -66,6 +74,9 @@
       ]);
       apps = fetchedApps;
       knownStores = new Set(stores);
+      if (stores.length > 0) {
+        installsBlocked = await getInstallsBlocked();
+      }
     } catch (e: any) {
       error = e?.message ?? String(e);
     } finally {
@@ -103,6 +114,31 @@
       error = `Failed to show ${app.label}: ${e?.message ?? e}`;
     } finally {
       acting = new Set([...acting].filter((p) => p !== app.package));
+    }
+  }
+
+  async function toggleStoreInstalls() {
+    if (storeActing) return;
+    storeActing = true;
+    error = "";
+    try {
+      if (installsBlocked) {
+        await enableStore();
+      } else {
+        await disableStore();
+      }
+      installsBlocked = !installsBlocked;
+    } catch (e: any) {
+      const verb = installsBlocked ? "enable" : "disable";
+      error = `Failed to ${verb} app stores: ${e?.message ?? e}`;
+      // The toggle can partially apply before failing (e.g. the device-wide
+      // restriction lands but hiding a store app doesn't) — re-read the real
+      // state instead of assuming nothing happened.
+      try {
+        installsBlocked = await getInstallsBlocked();
+      } catch {}
+    } finally {
+      storeActing = false;
     }
   }
 
@@ -190,10 +226,10 @@
     <p class="hint">No apps found.</p>
   {:else}
     {#if visibleFilteredStoreApps.length > 0}
-      <div class="section-header">App Stores — Auto-hidden</div>
+      <div class="section-header">App Stores</div>
       <ul class="app-list">
         {#each visibleFilteredStoreApps as app (app.package)}
-          <li class="app-row" class:hidden-app={app.hidden}>
+          <li class="app-row" class:hidden-app={installsBlocked}>
             <div class="app-icon-placeholder">
               {app.label.charAt(0).toUpperCase()}
             </div>
@@ -201,26 +237,26 @@
             <span class="store-tag">Store</span>
             <span
               class="badge"
-              class:badge-visible={!app.hidden}
-              class:badge-hidden={app.hidden}
+              class:badge-visible={!installsBlocked}
+              class:badge-hidden={installsBlocked}
             >
-              {app.hidden ? "Hidden" : "Visible"}
+              {installsBlocked ? "Disabled" : "Enabled"}
             </span>
-            {#if app.hidden}
+            {#if installsBlocked}
               <button
                 class="btn-show"
-                disabled={acting.has(app.package)}
-                on:click={() => show(app)}
+                disabled={storeActing}
+                on:click={toggleStoreInstalls}
               >
-                {acting.has(app.package) ? "…" : "Show"}
+                {storeActing ? "…" : "Enable"}
               </button>
             {:else}
               <button
                 class="btn-hide"
-                disabled={acting.has(app.package)}
-                on:click={() => hide(app)}
+                disabled={storeActing}
+                on:click={toggleStoreInstalls}
               >
-                {acting.has(app.package) ? "…" : "Hide"}
+                {storeActing ? "…" : "Disable"}
               </button>
             {/if}
           </li>

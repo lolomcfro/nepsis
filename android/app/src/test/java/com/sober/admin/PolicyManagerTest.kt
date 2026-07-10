@@ -3,6 +3,8 @@ package com.sober.admin
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Bundle
 import android.os.UserManager
 import org.junit.Before
 import org.junit.Test
@@ -11,6 +13,8 @@ import org.mockito.Mock
 import org.mockito.Mockito.verify
 import org.mockito.junit.MockitoJUnitRunner
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 
 @RunWith(MockitoJUnitRunner::class)
 class PolicyManagerTest {
@@ -23,10 +27,14 @@ class PolicyManagerTest {
     @Mock
     private lateinit var admin: ComponentName
 
+    @Mock
+    private lateinit var packageManager: PackageManager
+
     private lateinit var policyManager: PolicyManager
 
     @Before
     fun setUp() {
+        whenever(context.packageManager).thenReturn(packageManager)
         policyManager = PolicyManager(context, dpm, admin)
     }
 
@@ -49,5 +57,61 @@ class PolicyManagerTest {
             eq(admin),
             eq(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES),
         )
+    }
+
+    @Test
+    fun `applyRestrictions calls addUserRestriction with DISALLOW_INSTALL_APPS`() {
+        policyManager.applyRestrictions()
+        verify(dpm).addUserRestriction(
+            eq(admin),
+            eq(UserManager.DISALLOW_INSTALL_APPS),
+        )
+    }
+
+    @Test
+    fun `isSuspended returns true when packageManager reports the package suspended`() {
+        whenever(packageManager.isPackageSuspended("com.android.vending")).thenReturn(true)
+        assert(policyManager.isSuspended("com.android.vending"))
+    }
+
+    @Test
+    fun `isSuspended returns false when packageManager reports the package not suspended`() {
+        whenever(packageManager.isPackageSuspended("com.android.vending")).thenReturn(false)
+        assert(!policyManager.isSuspended("com.android.vending"))
+    }
+
+    @Test
+    fun `isSuspended returns false when package is not found`() {
+        whenever(packageManager.isPackageSuspended("com.unknown.pkg"))
+            .thenThrow(PackageManager.NameNotFoundException())
+        assert(!policyManager.isSuspended("com.unknown.pkg"))
+    }
+
+    @Test
+    fun `blockInstalls calls addUserRestriction with DISALLOW_INSTALL_APPS`() {
+        policyManager.blockInstalls()
+        verify(dpm).addUserRestriction(eq(admin), eq(UserManager.DISALLOW_INSTALL_APPS))
+    }
+
+    @Test
+    fun `allowInstalls calls clearUserRestriction with DISALLOW_INSTALL_APPS`() {
+        policyManager.allowInstalls()
+        verify(dpm).clearUserRestriction(eq(admin), eq(UserManager.DISALLOW_INSTALL_APPS))
+    }
+
+    @Test
+    fun `isInstallsBlocked reflects the DISALLOW_INSTALL_APPS restriction`() {
+        val restrictions: Bundle = mock()
+        whenever(restrictions.getBoolean(UserManager.DISALLOW_INSTALL_APPS, false)).thenReturn(true)
+        whenever(dpm.getUserRestrictions(admin)).thenReturn(restrictions)
+        assert(policyManager.isInstallsBlocked())
+    }
+
+    @Test
+    fun `isInstallsBlocked is false when the restriction is not set`() {
+        val restrictions: Bundle = mock()
+        whenever(restrictions.getBoolean(UserManager.DISALLOW_INSTALL_APPS, false)).thenReturn(false)
+        whenever(dpm.getUserRestrictions(admin)).thenReturn(restrictions)
+        assert(!policyManager.isInstallsBlocked())
     }
 }

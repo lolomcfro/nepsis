@@ -7,6 +7,8 @@ type AppManager interface {
 	ListApps() ([]App, error)
 	HideApp(pkg string) error
 	ShowApp(pkg string) error
+	SuspendApp(pkg string) error
+	UnsuspendApp(pkg string) error
 	UninstallApp(pkg string) error
 }
 

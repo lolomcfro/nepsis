@@ -35,6 +35,15 @@ class CommandReceiver : BroadcastReceiver() {
                 val pkg = intent.getStringExtra("package") ?: return
                 policyManager.unsuspendApp(pkg)
             }
+            "com.sober.ALLOW_INSTALLS" -> {
+                policyManager.allowInstalls()
+            }
+            "com.sober.BLOCK_INSTALLS" -> {
+                policyManager.blockInstalls()
+            }
+            "com.sober.GET_INSTALLS_BLOCKED" -> {
+                resultData = policyManager.isInstallsBlocked().toString()
+            }
             "com.sober.APPLY_RESTRICTIONS" -> {
                 policyManager.applyRestrictions()
             }
@@ -92,7 +101,10 @@ class CommandReceiver : BroadcastReceiver() {
                     val outFile = File(context.cacheDir, "sober_apps.json")
                     try {
                         val lister = AppLister(context)
-                        val json = lister.listAppsAsJson { pkg -> policyManager.isHidden(pkg) }
+                        val json =
+                            lister.listAppsAsJson { pkg ->
+                                policyManager.isHidden(pkg) || policyManager.isSuspended(pkg)
+                            }
                         outFile.writeText(json)
                     } catch (e: Exception) {
                         outFile.writeText("""{"error":${escapeJson(e.toString())}}""")

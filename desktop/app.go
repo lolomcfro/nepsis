@@ -146,6 +146,90 @@ func (a *App) ShowApp(pkg string) error {
 	return a.appManager.ShowApp(pkg)
 }
 
+// SuspendApp suspends the given package, blocking its UI while keeping its
+// background services (e.g. Play Integrity) alive. Used for app stores instead
+// of HideApp, which disables all of the package's components.
+func (a *App) SuspendApp(pkg string) error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.appManager.SuspendApp(pkg)
+}
+
+// UnsuspendApp restores a previously suspended package to normal operation.
+func (a *App) UnsuspendApp(pkg string) error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.appManager.UnsuspendApp(pkg)
+}
+
+// AllowInstalls lifts the device-wide restriction blocking app installs and
+// unhides known store apps (Play Store, Galaxy Store, etc.) so they can be
+// opened again.
+func (a *App) AllowInstalls() error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	if err := a.commands.AllowInstalls(); err != nil {
+		return err
+	}
+	return a.showKnownStores()
+}
+
+// BlockInstalls re-applies the device-wide restriction blocking app installs
+// and hides known store apps (Play Store, Galaxy Store, etc.) so they can't
+// be opened at all, not just blocked from installing.
+func (a *App) BlockInstalls() error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	if err := a.commands.BlockInstalls(); err != nil {
+		return err
+	}
+	return a.hideKnownStores()
+}
+
+// hideKnownStores hides every known store app via setApplicationHidden.
+// Every package is attempted even if one fails, so a single transient error
+// doesn't leave the rest of the known stores untouched.
+func (a *App) hideKnownStores() error {
+	var errs []string
+	for _, pkg := range adb.GetKnownStoreList() {
+		if err := a.appManager.HideApp(pkg); err != nil {
+			errs = append(errs, fmt.Sprintf("hide %s: %v", pkg, err))
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("hide known stores: %s", strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+// showKnownStores unhides every known store app. Every package is attempted
+// even if one fails, for the same reason as hideKnownStores.
+func (a *App) showKnownStores() error {
+	var errs []string
+	for _, pkg := range adb.GetKnownStoreList() {
+		if err := a.appManager.ShowApp(pkg); err != nil {
+			errs = append(errs, fmt.Sprintf("show %s: %v", pkg, err))
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("show known stores: %s", strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+// GetInstallsBlocked reports whether the device-wide install restriction is
+// currently active.
+func (a *App) GetInstallsBlocked() (bool, error) {
+	if !a.connected {
+		return false, fmt.Errorf("no phone connected")
+	}
+	return a.commands.GetInstallsBlocked()
+}
+
 // UninstallApp uninstalls the given package.
 func (a *App) UninstallApp(pkg string) error {
 	if !a.connected {
@@ -273,6 +357,9 @@ func (a *App) RunInstall() error {
 	if err := a.commands.ApplyRestrictions(); err != nil {
 		return fmt.Errorf("apply restrictions: %w", err)
 	}
+	if err := a.hideKnownStores(); err != nil {
+		return fmt.Errorf("hide known stores: %w", err)
+	}
 	cfg, _ := config.Load()
 	cfg.SetupMode = "device_owner"
 	_ = config.Save(cfg)
@@ -366,10 +453,23 @@ func (a *App) RunReset() error {
 	}
 	for _, app := range apps {
 		if app.Hidden {
+			// Hidden may mean setApplicationHidden or setPackagesSuspended (store
+			// apps use suspend). Call both restores unconditionally — each is a
+			// no-op if that particular mechanism was never applied to this app.
 			if err := a.appManager.ShowApp(app.Package); err != nil {
 				return fmt.Errorf("show %s: %w", app.Package, err)
 			}
+			if err := a.appManager.UnsuspendApp(app.Package); err != nil {
+				return fmt.Errorf("unsuspend %s: %w", app.Package, err)
+			}
 		}
+	}
+	// The DISALLOW_INSTALL_APPS restriction must be lifted while Device Owner
+	// is still active — once it's cleared, the app has no privileged caller
+	// left to call clearUserRestriction, and the restriction would be
+	// permanently stuck with no supported way to undo it.
+	if err := a.commands.AllowInstalls(); err != nil {
+		return fmt.Errorf("allow installs: %w", err)
 	}
 	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "unhide", "status": "done"})
 	// Step 2: Remove Device Owner
