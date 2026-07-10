@@ -191,21 +191,32 @@ func (a *App) BlockInstalls() error {
 }
 
 // hideKnownStores hides every known store app via setApplicationHidden.
+// Every package is attempted even if one fails, so a single transient error
+// doesn't leave the rest of the known stores untouched.
 func (a *App) hideKnownStores() error {
+	var errs []string
 	for _, pkg := range adb.GetKnownStoreList() {
 		if err := a.appManager.HideApp(pkg); err != nil {
-			return fmt.Errorf("hide %s: %w", pkg, err)
+			errs = append(errs, fmt.Sprintf("hide %s: %v", pkg, err))
 		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("hide known stores: %s", strings.Join(errs, "; "))
 	}
 	return nil
 }
 
-// showKnownStores unhides every known store app.
+// showKnownStores unhides every known store app. Every package is attempted
+// even if one fails, for the same reason as hideKnownStores.
 func (a *App) showKnownStores() error {
+	var errs []string
 	for _, pkg := range adb.GetKnownStoreList() {
 		if err := a.appManager.ShowApp(pkg); err != nil {
-			return fmt.Errorf("show %s: %w", pkg, err)
+			errs = append(errs, fmt.Sprintf("show %s: %v", pkg, err))
 		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("show known stores: %s", strings.Join(errs, "; "))
 	}
 	return nil
 }
@@ -452,6 +463,13 @@ func (a *App) RunReset() error {
 				return fmt.Errorf("unsuspend %s: %w", app.Package, err)
 			}
 		}
+	}
+	// The DISALLOW_INSTALL_APPS restriction must be lifted while Device Owner
+	// is still active — once it's cleared, the app has no privileged caller
+	// left to call clearUserRestriction, and the restriction would be
+	// permanently stuck with no supported way to undo it.
+	if err := a.commands.AllowInstalls(); err != nil {
+		return fmt.Errorf("allow installs: %w", err)
 	}
 	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "unhide", "status": "done"})
 	// Step 2: Remove Device Owner

@@ -31,10 +31,15 @@ class PolicyManager(
         dpm.setPackagesSuspended(admin, arrayOf(packageName), false)
     }
 
+    // PackageManager.isPackageSuspended(String) was added in API 29 — this app's
+    // minSdk is 26, so it doesn't exist in the framework on API 26-28 and throws
+    // NoSuchMethodError there rather than any checked exception.
     fun isSuspended(packageName: String): Boolean {
         return try {
             context.packageManager.isPackageSuspended(packageName)
         } catch (e: PackageManager.NameNotFoundException) {
+            false
+        } catch (e: NoSuchMethodError) {
             false
         }
     }

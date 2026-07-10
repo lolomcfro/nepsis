@@ -131,6 +131,12 @@
     } catch (e: any) {
       const verb = installsBlocked ? "enable" : "disable";
       error = `Failed to ${verb} app stores: ${e?.message ?? e}`;
+      // The toggle can partially apply before failing (e.g. the device-wide
+      // restriction lands but hiding a store app doesn't) — re-read the real
+      // state instead of assuming nothing happened.
+      try {
+        installsBlocked = await getInstallsBlocked();
+      } catch {}
     } finally {
       storeActing = false;
     }

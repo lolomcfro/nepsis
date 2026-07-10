@@ -61,12 +61,13 @@ export const getInstallsBlocked = (): Promise<boolean> => GetInstallsBlocked();
 // App stores (Play Store, etc.) can't be suspended on real devices — Android
 // refuses to suspend Play Store specifically because it's the OS's package
 // verifier, and setPackagesSuspended() fails silently rather than erroring.
-// hideApp is also wrong for stores: it disables all of the package's
-// components, including the background services other apps depend on for
-// Play Integrity attestation. The one lever that actually works is the
-// device-wide install restriction — Play Store shows its own admin-blocked
-// screen when it's active. This is a single device-wide switch, not a
-// per-package property, so all store rows share this one state.
+// The device-wide DISALLOW_INSTALL_APPS restriction is what actually blocks
+// installs — Play Store shows its own admin-blocked screen when it's active.
+// On top of that, blockInstalls()/allowInstalls() (desktop/app.go) also
+// hide/show every known store package via hideApp/showApp, so store apps
+// can't be opened at all rather than just failing partway through an
+// install. This is a single device-wide switch, not a per-package property,
+// so all store rows share this one state.
 export const disableStore = (): Promise<void> => blockInstalls();
 export const enableStore = (): Promise<void> => allowInstalls();
 export const installAPK = (path: string): Promise<void> => InstallAPK(path);
