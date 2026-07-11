@@ -16,8 +16,7 @@
   let apps: App[] = [];
   let knownStores = new Set<string>();
   // Install-blocking is a single device-wide restriction, not a per-app
-  // property, so all store rows share this one piece of state rather than
-  // each tracking their own hidden/suspended flag.
+  // property, so all store rows share this one piece of state.
   let installsBlocked = false;
   let loading = false;
   let error = "";
@@ -129,11 +128,10 @@
       }
       installsBlocked = !installsBlocked;
     } catch (e: any) {
-      const verb = installsBlocked ? "enable" : "disable";
-      error = `Failed to ${verb} app stores: ${e?.message ?? e}`;
-      // The toggle can partially apply before failing (e.g. the device-wide
-      // restriction lands but hiding a store app doesn't) — re-read the real
-      // state instead of assuming nothing happened.
+      const verb = installsBlocked ? "allow" : "block";
+      error = `Failed to ${verb} installs: ${e?.message ?? e}`;
+      // Re-read the real device state on failure instead of assuming the
+      // toggle didn't apply.
       try {
         installsBlocked = await getInstallsBlocked();
       } catch {}
@@ -227,6 +225,11 @@
   {:else}
     {#if visibleFilteredStoreApps.length > 0}
       <div class="section-header">App Stores</div>
+      <p class="section-note">
+        Blocking installs stops new apps from being installed. The store stays
+        open and running so apps that verify their install (e.g. via Play Store)
+        keep working — it shows an admin-blocked screen on install.
+      </p>
       <ul class="app-list">
         {#each visibleFilteredStoreApps as app (app.package)}
           <li class="app-row" class:hidden-app={installsBlocked}>
@@ -240,7 +243,7 @@
               class:badge-visible={!installsBlocked}
               class:badge-hidden={installsBlocked}
             >
-              {installsBlocked ? "Disabled" : "Enabled"}
+              {installsBlocked ? "Installs Blocked" : "Installs Allowed"}
             </span>
             {#if installsBlocked}
               <button
@@ -248,7 +251,7 @@
                 disabled={storeActing}
                 on:click={toggleStoreInstalls}
               >
-                {storeActing ? "…" : "Enable"}
+                {storeActing ? "…" : "Allow"}
               </button>
             {:else}
               <button
@@ -256,7 +259,7 @@
                 disabled={storeActing}
                 on:click={toggleStoreInstalls}
               >
-                {storeActing ? "…" : "Disable"}
+                {storeActing ? "…" : "Block"}
               </button>
             {/if}
           </li>
@@ -467,6 +470,13 @@
     letter-spacing: 0.08em;
     color: var(--text-muted);
     margin: 16px 0 6px;
+  }
+
+  .section-note {
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.4;
+    margin: 0 0 10px;
   }
 
   .app-list {

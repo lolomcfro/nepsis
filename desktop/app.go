@@ -164,61 +164,34 @@ func (a *App) UnsuspendApp(pkg string) error {
 	return a.appManager.UnsuspendApp(pkg)
 }
 
-// AllowInstalls lifts the device-wide restriction blocking app installs and
-// unhides known store apps (Play Store, Galaxy Store, etc.) so they can be
-// opened again.
+// AllowInstalls lifts the device-wide restriction blocking app installs,
+// letting the user install apps again (e.g. via Play Store).
+//
+// Note: this intentionally does NOT hide/show or suspend the store apps
+// themselves. Fully hiding Play Store (setApplicationHidden) disables its
+// components, which breaks Play Integrity / Firebase App Check for other
+// apps (e.g. MacroFactor) that verify their install via Play Store's backend.
+// And Android refuses to suspend Play Store at all (it's the OS package
+// verifier — setPackagesSuspended is a no-op on it, confirmed on-device).
+// So the only lever that both blocks installs and keeps those apps working
+// is the DISALLOW_INSTALL_APPS restriction: Play Store stays visible and
+// running but shows its own admin-blocked screen when the user tries to
+// install.
 func (a *App) AllowInstalls() error {
 	if !a.connected {
 		return fmt.Errorf("no phone connected")
 	}
-	if err := a.commands.AllowInstalls(); err != nil {
-		return err
-	}
-	return a.showKnownStores()
+	return a.commands.AllowInstalls()
 }
 
-// BlockInstalls re-applies the device-wide restriction blocking app installs
-// and hides known store apps (Play Store, Galaxy Store, etc.) so they can't
-// be opened at all, not just blocked from installing.
+// BlockInstalls re-applies the device-wide restriction blocking app installs.
+// See AllowInstalls for why this only toggles the restriction and does not
+// hide or suspend the store apps.
 func (a *App) BlockInstalls() error {
 	if !a.connected {
 		return fmt.Errorf("no phone connected")
 	}
-	if err := a.commands.BlockInstalls(); err != nil {
-		return err
-	}
-	return a.hideKnownStores()
-}
-
-// hideKnownStores hides every known store app via setApplicationHidden.
-// Every package is attempted even if one fails, so a single transient error
-// doesn't leave the rest of the known stores untouched.
-func (a *App) hideKnownStores() error {
-	var errs []string
-	for _, pkg := range adb.GetKnownStoreList() {
-		if err := a.appManager.HideApp(pkg); err != nil {
-			errs = append(errs, fmt.Sprintf("hide %s: %v", pkg, err))
-		}
-	}
-	if len(errs) > 0 {
-		return fmt.Errorf("hide known stores: %s", strings.Join(errs, "; "))
-	}
-	return nil
-}
-
-// showKnownStores unhides every known store app. Every package is attempted
-// even if one fails, for the same reason as hideKnownStores.
-func (a *App) showKnownStores() error {
-	var errs []string
-	for _, pkg := range adb.GetKnownStoreList() {
-		if err := a.appManager.ShowApp(pkg); err != nil {
-			errs = append(errs, fmt.Sprintf("show %s: %v", pkg, err))
-		}
-	}
-	if len(errs) > 0 {
-		return fmt.Errorf("show known stores: %s", strings.Join(errs, "; "))
-	}
-	return nil
+	return a.commands.BlockInstalls()
 }
 
 // GetInstallsBlocked reports whether the device-wide install restriction is
@@ -356,9 +329,6 @@ func (a *App) RunInstall() error {
 	}
 	if err := a.commands.ApplyRestrictions(); err != nil {
 		return fmt.Errorf("apply restrictions: %w", err)
-	}
-	if err := a.hideKnownStores(); err != nil {
-		return fmt.Errorf("hide known stores: %w", err)
 	}
 	cfg, _ := config.Load()
 	cfg.SetupMode = "device_owner"
