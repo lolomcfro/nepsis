@@ -36,13 +36,34 @@ class GifBlockVpnService : VpnService() {
         private const val DNS_ADDRESS = "10.111.222.2" // fake resolver the OS sends queries to
         private const val UPSTREAM_DNS = "1.1.1.1" // real resolver for allowed queries
 
-        // Suffix-matched so subdomains (media0.giphy.com, tenor.googleapis.com, ...) are covered.
+        // Suffix-matched so subdomains (media0.giphy.com, g.tenor.com, ...) are covered.
         private val BLOCKED_SUFFIXES =
             listOf(
                 "giphy.com",
                 "tenor.com",
                 "tenor.googleapis.com",
+                // Signal proxies GIF search (and link previews) through its own content proxy so
+                // Giphy never sees the user's IP, so a giphy.com block misses it. This host carries
+                // ONLY proxied content — Signal messaging/calls/attachments use other *.signal.org
+                // hosts (chat, cdsi, cdn, storage), so blocking it is surgical.
+                "contentproxy.signal.org",
             )
+
+        // IP-level sinkhole for hosts that skip DNS by connecting to a cached/hardcoded IP.
+        // Signal's GIF/link-preview content proxy (contentproxy.signal.org) does exactly this:
+        // it's on dedicated Google Cloud infra, separate from Signal messaging (AWS/CloudFront/
+        // Azure), so dropping these IPs kills GIFs without touching chat/calls/attachments.
+        // These are routed INTO the tun and dropped; if Google rotates them, refresh here.
+        private val BLOCKED_IPV4 =
+            listOf(
+                // contentproxy.signal.org (107.178.250.75)
+                byteArrayOf(107.toByte(), 178.toByte(), 250.toByte(), 75.toByte()),
+            )
+
+        // contentproxy.signal.org AAAA is 2600:1901:0:cc18:: — route its /64 into the tun.
+        private const val BLOCKED_IPV6_PREFIX = "2600:1901:0:cc18::"
+        private const val BLOCKED_IPV6_PREFIXLEN = 64
+        private const val TUN_ADDRESS6 = "fd00:6f62:6c6b::1"
 
         private const val TAG = "GifBlockVpn"
         private const val UDP_PROTOCOL = 17
@@ -76,9 +97,15 @@ class GifBlockVpnService : VpnService() {
             Builder()
                 .setSession("Nepsis GIF filter")
                 .addAddress(TUN_ADDRESS, 32)
+                .addAddress(TUN_ADDRESS6, 128)
                 .addDnsServer(DNS_ADDRESS)
-                // Route ONLY the fake DNS server; everything else stays on the real network.
+                // Route the fake DNS server (for the sinkhole) plus the cached-IP hosts we want to
+                // drop (Signal content proxy, v4 + v6). Everything else stays on the real network.
                 .addRoute(DNS_ADDRESS, 32)
+                .apply {
+                    for (ip in BLOCKED_IPV4) addRoute(InetAddress.getByAddress(ip), 32)
+                    addRoute(InetAddress.getByName(BLOCKED_IPV6_PREFIX), BLOCKED_IPV6_PREFIXLEN)
+                }
                 .setBlocking(true)
                 .establish()
         if (pfd == null) {
@@ -140,9 +167,22 @@ class GifBlockVpnService : VpnService() {
         length: Int,
         output: FileOutputStream,
     ) {
-        if (length < 28) return // 20 (IPv4) + 8 (UDP) minimum
+        if (length < 1) return
         val version = (packet[0].toInt() ushr 4) and 0x0F
-        if (version != 4) return // Phase 1 is IPv4-only; DNS is forced onto our IPv4 resolver.
+        if (version == 6) {
+            // Only the blocked IPv6 prefix is routed into the tun, so any v6 packet here is
+            // destined for a sinkholed host (Signal content proxy). Drop it.
+            Log.i(TAG, "BLOCK ip6 (contentproxy)")
+            return
+        }
+        if (version != 4) return
+        if (length < 28) return // 20 (IPv4) + 8 (UDP) minimum
+        val dstIp4 = packet.copyOfRange(16, 20)
+        if (isBlockedIpv4(dstIp4)) {
+            // Cached-IP host that skipped DNS (e.g. Signal content proxy). Drop, don't forward.
+            Log.i(TAG, "BLOCK ip ${ipv4Str(dstIp4)} (contentproxy)")
+            return
+        }
         val ihl = (packet[0].toInt() and 0x0F) * 4
         if (packet[9].toInt() and 0xFF != UDP_PROTOCOL) return
         val udpStart = ihl
@@ -290,6 +330,11 @@ class GifBlockVpnService : VpnService() {
         while (sum shr 16 != 0L) sum = (sum and 0xFFFF) + (sum shr 16)
         return (sum.inv() and 0xFFFF).toInt()
     }
+
+    private fun isBlockedIpv4(ip: ByteArray): Boolean = BLOCKED_IPV4.any { it.contentEquals(ip) }
+
+    private fun ipv4Str(ip: ByteArray): String =
+        "${ip[0].toInt() and 0xFF}.${ip[1].toInt() and 0xFF}.${ip[2].toInt() and 0xFF}.${ip[3].toInt() and 0xFF}"
 
     private fun readUShort(
         data: ByteArray,
