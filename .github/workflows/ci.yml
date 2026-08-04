@@ -72,7 +72,11 @@ jobs:
         working-directory: desktop
         run: go test ./...
       - name: Install system dependencies
-        run: sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+        # apt-get update first: the runner image ships stale package lists, so once Ubuntu
+        # supersedes a version in the archive the pinned .deb 404s and the install fails.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0
       - name: Build desktop app
