@@ -211,6 +211,15 @@ func (a *App) UninstallApp(pkg string) error {
 	return a.appManager.UninstallApp(pkg)
 }
 
+// SetGifBlock enables or disables the on-device DNS-sinkhole VPN filter that blocks
+// GIF-provider hosts (giphy/tenor) inside messaging apps.
+func (a *App) SetGifBlock(enabled bool) error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.commands.SetGifBlock(enabled)
+}
+
 // GetDeviceInfo returns the human-readable device model and Android OS version.
 func (a *App) GetDeviceInfo() map[string]interface{} {
 	model, androidVersion := "", ""

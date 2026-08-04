@@ -39,6 +39,7 @@
                 <action android:name="com.sober.GET_INSTALLS_BLOCKED"/>
                 <action android:name="com.sober.LIST_APPS"/>
                 <action android:name="com.sober.APPLY_RESTRICTIONS"/>
+                <action android:name="com.sober.SET_GIF_BLOCK"/>
                 <action android:name="com.sober.EXPORT_CONTACTS"/>
                 <action android:name="com.sober.IMPORT_CONTACTS"/>
                 <action android:name="com.sober.CLEAR_DEVICE_OWNER"/>
@@ -46,6 +47,20 @@
                 <data android:scheme="package"/>
             </intent-filter>
         </receiver>
+
+        <!--
+            Local DNS-sinkhole VPN filter (GIF-provider blocking). Pinned as always-on by the
+            Device Owner, which exempts it from the user VPN-consent dialog. BIND_VPN_SERVICE is
+            required so only the system can bind it.
+        -->
+        <service
+            android:name=".GifBlockVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService"/>
+            </intent-filter>
+        </service>
 
     </application>
 

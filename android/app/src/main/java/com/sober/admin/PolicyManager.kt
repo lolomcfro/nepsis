@@ -3,8 +3,10 @@ package com.sober.admin
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.UserManager
+import android.util.Log
 
 class PolicyManager(
     private val context: Context,
@@ -64,5 +66,37 @@ class PolicyManager(
     fun applyRestrictions() {
         dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         blockInstalls()
+    }
+
+    /**
+     * Pin SoberAdmin itself as the always-on VPN so its DNS-sinkhole filter can't be disabled by
+     * the user, then start the tun. lockdown is false on purpose: the filter routes only DNS into
+     * the tun and lets all other traffic use the real network, so lockdown=true would black-hole
+     * everything non-DNS. As a Device Owner, setting always-on also exempts us from the VPN consent
+     * dialog, which is what makes this enable-able headlessly over ADB.
+     */
+    fun enableGifBlock() {
+        try {
+            // lockdownEnabled = false (see method doc — DNS-only tun must not black-hole other traffic).
+            dpm.setAlwaysOnVpnPackage(admin, context.packageName, false)
+        } catch (e: Exception) {
+            // NameNotFoundException / UnsupportedOperationException on odd OEM builds.
+            Log.e("SoberPolicy", "setAlwaysOnVpnPackage(enable) failed: $e")
+        }
+        context.startService(
+            Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_START),
+        )
+    }
+
+    /** Clear the always-on pin and tear down the tun. */
+    fun disableGifBlock() {
+        try {
+            dpm.setAlwaysOnVpnPackage(admin, null, false)
+        } catch (e: Exception) {
+            Log.e("SoberPolicy", "setAlwaysOnVpnPackage(disable) failed: $e")
+        }
+        context.startService(
+            Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_STOP),
+        )
     }
 }

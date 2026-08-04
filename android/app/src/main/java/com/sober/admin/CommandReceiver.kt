@@ -47,6 +47,13 @@ class CommandReceiver : BroadcastReceiver() {
             "com.sober.APPLY_RESTRICTIONS" -> {
                 policyManager.applyRestrictions()
             }
+            "com.sober.SET_GIF_BLOCK" -> {
+                if (intent.getBooleanExtra("enabled", false)) {
+                    policyManager.enableGifBlock()
+                } else {
+                    policyManager.disableGifBlock()
+                }
+            }
             "com.sober.EXPORT_CONTACTS" -> {
                 val result = goAsync()
                 Thread {

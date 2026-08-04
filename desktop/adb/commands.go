@@ -159,6 +159,19 @@ func (c *Commands) ApplyRestrictions() error {
 	return err
 }
 
+// SetGifBlock toggles the on-device DNS-sinkhole VPN filter that blocks GIF-provider
+// hosts (giphy/tenor). When enabled, SoberAdmin pins itself as an always-on VPN; when
+// disabled, the pin is cleared and the tun torn down. See SET_GIF_BLOCK in CommandReceiver.
+func (c *Commands) SetGifBlock(enabled bool) error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.SET_GIF_BLOCK",
+		"--ez", "enabled", strconv.FormatBool(enabled),
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	return err
+}
+
 // ListApps fetches the current app list from the phone via LIST_APPS.
 // Polls for the output file with a 5-second timeout.
 func (c *Commands) ListApps() ([]App, error) {
