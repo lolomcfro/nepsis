@@ -7,6 +7,8 @@
     disableStore,
     enableStore,
     getInstallsBlocked,
+    setGifBlock,
+    getGifBlockEnabled,
     uninstallApp,
   } from "../lib/wails";
   import type { App } from "../lib/wails";
@@ -23,6 +25,9 @@
   let search = "";
   let acting = new Set<string>();
   let storeActing = false;
+  // GIF filter — a single device-wide on/off, like install-blocking.
+  let gifBlockEnabled = false;
+  let gifActing = false;
   let confirmDelete: App | null = null;
   let deleting = false;
 
@@ -76,6 +81,10 @@
       if (stores.length > 0) {
         installsBlocked = await getInstallsBlocked();
       }
+      // Guarded: an older admin without GET_GIF_BLOCK shouldn't break the tab.
+      try {
+        gifBlockEnabled = await getGifBlockEnabled();
+      } catch {}
     } catch (e: any) {
       error = e?.message ?? String(e);
     } finally {
@@ -113,6 +122,25 @@
       error = `Failed to show ${app.label}: ${e?.message ?? e}`;
     } finally {
       acting = new Set([...acting].filter((p) => p !== app.package));
+    }
+  }
+
+  async function toggleGifBlock() {
+    if (gifActing) return;
+    gifActing = true;
+    error = "";
+    try {
+      await setGifBlock(!gifBlockEnabled);
+      gifBlockEnabled = !gifBlockEnabled;
+    } catch (e: any) {
+      const verb = gifBlockEnabled ? "disable" : "enable";
+      error = `Failed to ${verb} GIF blocking: ${e?.message ?? e}`;
+      // Re-read the real device state on failure.
+      try {
+        gifBlockEnabled = await getGifBlockEnabled();
+      } catch {}
+    } finally {
+      gifActing = false;
     }
   }
 
@@ -266,6 +294,47 @@
         {/each}
       </ul>
     {/if}
+
+    <div class="section-header">Distraction Filter</div>
+    <p class="section-note">
+      Blocks GIF pickers in messaging apps with an on-device network filter (a
+      local VPN — nothing leaves the phone). Tested with <strong
+        >Google Messages</strong
+      >
+      and <strong>Signal</strong>. Blocks <strong>Giphy</strong>,
+      <strong>Tenor</strong>, and <strong>Signal's content proxy</strong> (its GIF/link-preview
+      relay) — Signal messaging, calls, and attachments are unaffected.
+    </p>
+    <ul class="app-list">
+      <li class="app-row" class:hidden-app={gifBlockEnabled}>
+        <div class="app-icon-placeholder">G</div>
+        <span class="app-name">Block GIFs</span>
+        <span
+          class="badge"
+          class:badge-visible={!gifBlockEnabled}
+          class:badge-hidden={gifBlockEnabled}
+        >
+          {gifBlockEnabled ? "GIFs Blocked" : "GIFs Allowed"}
+        </span>
+        {#if gifBlockEnabled}
+          <button
+            class="btn-show"
+            disabled={gifActing}
+            on:click={toggleGifBlock}
+          >
+            {gifActing ? "…" : "Allow"}
+          </button>
+        {:else}
+          <button
+            class="btn-hide"
+            disabled={gifActing}
+            on:click={toggleGifBlock}
+          >
+            {gifActing ? "…" : "Block"}
+          </button>
+        {/if}
+      </li>
+    </ul>
 
     {#if visibleFilteredRegularApps.length > 0}
       <div class="section-header">Apps</div>

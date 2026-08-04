@@ -172,6 +172,24 @@ func (c *Commands) SetGifBlock(enabled bool) error {
 	return err
 }
 
+// GetGifBlockEnabled reports whether the GIF filter (always-on VPN) is currently active,
+// read back from the ordered broadcast's result data (same pattern as GetInstallsBlocked).
+func (c *Commands) GetGifBlockEnabled() (bool, error) {
+	out, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.GET_GIF_BLOCK",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	if err != nil {
+		return false, err
+	}
+	m := installsBlockedResultRe.FindStringSubmatch(out)
+	if m == nil {
+		return false, fmt.Errorf("GET_GIF_BLOCK: no result data in broadcast output: %s", out)
+	}
+	return m[1] == "true", nil
+}
+
 // ListApps fetches the current app list from the phone via LIST_APPS.
 // Polls for the output file with a 5-second timeout.
 func (c *Commands) ListApps() ([]App, error) {

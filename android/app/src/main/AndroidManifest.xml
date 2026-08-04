@@ -42,6 +42,7 @@
                 <action android:name="com.sober.LIST_APPS"/>
                 <action android:name="com.sober.APPLY_RESTRICTIONS"/>
                 <action android:name="com.sober.SET_GIF_BLOCK"/>
+                <action android:name="com.sober.GET_GIF_BLOCK"/>
                 <action android:name="com.sober.EXPORT_CONTACTS"/>
                 <action android:name="com.sober.IMPORT_CONTACTS"/>
                 <action android:name="com.sober.CLEAR_DEVICE_OWNER"/>

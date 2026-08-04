@@ -99,4 +99,13 @@ class PolicyManager(
             Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_STOP),
         )
     }
+
+    /** True when SoberAdmin is pinned as the always-on VPN, i.e. the GIF filter is active. */
+    fun isGifBlockEnabled(): Boolean {
+        return try {
+            dpm.getAlwaysOnVpnPackage(admin) == context.packageName
+        } catch (e: Exception) {
+            false
+        }
+    }
 }

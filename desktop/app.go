@@ -220,6 +220,14 @@ func (a *App) SetGifBlock(enabled bool) error {
 	return a.commands.SetGifBlock(enabled)
 }
 
+// GetGifBlockEnabled reports whether the GIF filter is currently active on the phone.
+func (a *App) GetGifBlockEnabled() (bool, error) {
+	if !a.connected {
+		return false, fmt.Errorf("no phone connected")
+	}
+	return a.commands.GetGifBlockEnabled()
+}
+
 // GetDeviceInfo returns the human-readable device model and Android OS version.
 func (a *App) GetDeviceInfo() map[string]interface{} {
 	model, androidVersion := "", ""

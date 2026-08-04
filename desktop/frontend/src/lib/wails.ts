@@ -8,6 +8,8 @@ import {
   AllowInstalls,
   BlockInstalls,
   GetInstallsBlocked,
+  SetGifBlock,
+  GetGifBlockEnabled,
   InstallAPK,
   IsDeviceOwnerInstalled,
   OpenFileDialog,
@@ -57,6 +59,13 @@ export const showApp = (pkg: string): Promise<void> => ShowApp(pkg);
 export const allowInstalls = (): Promise<void> => AllowInstalls();
 export const blockInstalls = (): Promise<void> => BlockInstalls();
 export const getInstallsBlocked = (): Promise<boolean> => GetInstallsBlocked();
+
+// GIF filter — an on-device VpnService that blocks GIF-provider hosts so GIF
+// pickers in messaging apps fail to load. Tested with Google Messages and
+// Signal; blocks Giphy, Tenor, and Signal's content proxy. See GifBlockVpnService.
+export const setGifBlock = (enabled: boolean): Promise<void> =>
+  SetGifBlock(enabled);
+export const getGifBlockEnabled = (): Promise<boolean> => GetGifBlockEnabled();
 
 // "Disabling" a store blocks installs via the device-wide
 // DISALLOW_INSTALL_APPS restriction — Play Store stays visible and running
