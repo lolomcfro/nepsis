@@ -190,6 +190,144 @@ func (c *Commands) GetGifBlockEnabled() (bool, error) {
 	return m[1] == "true", nil
 }
 
+// NormalizeDomain reduces whatever the user typed into the bare host the on-device filter
+// matches on. People paste links, not domains, so a full URL, a "www." prefix, stray
+// whitespace, or mixed case all have to survive; anything that would over-block or that
+// isn't a domain at all is rejected with an explanatory error.
+//
+// The filter suffix-matches, so the returned host also covers its subdomains: "reddit.com"
+// blocks "www.reddit.com" and "old.reddit.com" too.
+func NormalizeDomain(input string) (string, error) {
+	s := strings.TrimSpace(input)
+	if s == "" {
+		return "", fmt.Errorf("enter a website address")
+	}
+	// Drop the scheme, then anything from the first /, ?, or # onward.
+	if i := strings.Index(s, "://"); i >= 0 {
+		s = s[i+3:]
+	}
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	// Strip userinfo and any :port.
+	if i := strings.LastIndex(s, "@"); i >= 0 {
+		s = s[i+1:]
+	}
+	if i := strings.Index(s, ":"); i >= 0 {
+		s = s[:i]
+	}
+	s = strings.ToLower(strings.Trim(strings.TrimSpace(s), "."))
+
+	// "www." is redundant under suffix matching, and keeping it would leave the apex
+	// domain (reddit.com) unblocked — almost never what the user means.
+	s = strings.TrimPrefix(s, "www.")
+
+	if s == "" {
+		return "", fmt.Errorf("that doesn't look like a website address")
+	}
+	if !domainRe.MatchString(s) {
+		return "", fmt.Errorf("%q doesn't look like a website address", input)
+	}
+	if strings.Count(s, ".") < 1 {
+		return "", fmt.Errorf("%q is missing a domain ending like .com", s)
+	}
+	// A bare IP would be accepted and then never match anything: connecting straight to an
+	// address produces no DNS query for the sinkhole to see. Say so instead of failing quietly.
+	labels := strings.Split(s, ".")
+	if isAllDigits(labels[len(labels)-1]) {
+		return "", fmt.Errorf("%q is an IP address — this filter blocks website names, not addresses", s)
+	}
+	return s, nil
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	return strings.IndexFunc(s, func(r rune) bool { return r < '0' || r > '9' }) < 0
+}
+
+// domainRe accepts dot-separated labels of letters, digits, and inner hyphens.
+var domainRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+
+// AddBlockedDomain adds a domain to the user's on-phone block list. The domain must already be
+// normalized by NormalizeDomain. The running VPN picks it up without a restart.
+func (c *Commands) AddBlockedDomain(domain string) error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.ADD_BLOCKED_DOMAIN",
+		"--es", "domain", domain,
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	return err
+}
+
+// RemoveBlockedDomain removes a domain from the user's on-phone block list. The built-in
+// GIF-provider hosts are compiled into the APK and cannot be removed this way.
+func (c *Commands) RemoveBlockedDomain(domain string) error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.REMOVE_BLOCKED_DOMAIN",
+		"--es", "domain", domain,
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	return err
+}
+
+// GetBlockedDomains reads the user's block list back off the phone. Like ListApps this goes
+// through a file rather than the broadcast result, because am broadcast always prints
+// "result=0" and resultData only carries scalars.
+func (c *Commands) GetBlockedDomains() ([]string, error) {
+	if !c.IsDeviceOwnerInstalled() {
+		return nil, fmt.Errorf("SoberAdmin is not the Device Owner — run Setup first")
+	}
+
+	_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_blocked_domains.json")
+
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.GET_BLOCKED_DOMAINS",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("GET_BLOCKED_DOMAINS broadcast: %w", err)
+	}
+
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		out, err := c.runner.Run("shell", "run-as", "com.sober.admin", "cat", "cache/sober_blocked_domains.json")
+		if err != nil {
+			time.Sleep(250 * time.Millisecond)
+			continue
+		}
+		out = strings.TrimSpace(out)
+		if strings.HasPrefix(out, `{"error"`) {
+			return nil, fmt.Errorf("GET_BLOCKED_DOMAINS failed on device: %s", out)
+		}
+		if strings.HasPrefix(out, "[") {
+			_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_blocked_domains.json")
+			var domains []string
+			if err := json.Unmarshal([]byte(out), &domains); err != nil {
+				return nil, fmt.Errorf("GET_BLOCKED_DOMAINS: parsing %q: %w", out, err)
+			}
+			return domains, nil
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return nil, fmt.Errorf("GET_BLOCKED_DOMAINS timed out — receiver did not write output within 10 seconds")
+}
+
+// BuiltinBlockedDomains lists the GIF-provider hosts compiled into SoberAdmin's filter. They are
+// always blocked when the filter is on and are not user-removable; the UI shows them so it is
+// clear what the filter already covers. Keep in sync with BUILTIN_SUFFIXES in
+// android/app/src/main/java/com/sober/admin/GifBlockVpnService.kt.
+var BuiltinBlockedDomains = []string{
+	"giphy.com",
+	"tenor.com",
+	"tenor.googleapis.com",
+	"contentproxy.signal.org",
+}
+
 // ListApps fetches the current app list from the phone via LIST_APPS.
 // Polls for the output file with a 5-second timeout.
 func (c *Commands) ListApps() ([]App, error) {

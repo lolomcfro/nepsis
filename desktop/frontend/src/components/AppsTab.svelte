@@ -9,6 +9,10 @@
     getInstallsBlocked,
     setGifBlock,
     getGifBlockEnabled,
+    addBlockedDomain,
+    removeBlockedDomain,
+    getBlockedDomains,
+    getBuiltinBlockedDomains,
     uninstallApp,
   } from "../lib/wails";
   import type { App } from "../lib/wails";
@@ -25,9 +29,17 @@
   let search = "";
   let acting = new Set<string>();
   let storeActing = false;
-  // GIF filter — a single device-wide on/off, like install-blocking.
+  // Site filter — a single device-wide on/off, like install-blocking.
   let gifBlockEnabled = false;
   let gifActing = false;
+  // The user's own blocked sites, stored on the phone, plus the always-on
+  // built-ins the APK ships with (shown for clarity, not removable).
+  let blockedDomains: string[] = [];
+  let builtinDomains: string[] = [];
+  let domainInput = "";
+  let domainError = "";
+  let addingDomain = false;
+  let removingDomain = "";
   let confirmDelete: App | null = null;
   let deleting = false;
 
@@ -85,6 +97,13 @@
       try {
         gifBlockEnabled = await getGifBlockEnabled();
       } catch {}
+      // Likewise for the block list — an admin predating it just shows nothing.
+      try {
+        [blockedDomains, builtinDomains] = await Promise.all([
+          getBlockedDomains(),
+          getBuiltinBlockedDomains(),
+        ]);
+      } catch {}
     } catch (e: any) {
       error = e?.message ?? String(e);
     } finally {
@@ -133,14 +152,47 @@
       await setGifBlock(!gifBlockEnabled);
       gifBlockEnabled = !gifBlockEnabled;
     } catch (e: any) {
-      const verb = gifBlockEnabled ? "disable" : "enable";
-      error = `Failed to ${verb} GIF blocking: ${e?.message ?? e}`;
+      const verb = gifBlockEnabled ? "turn off" : "turn on";
+      error = `Failed to ${verb} the distraction filter: ${e?.message ?? e}`;
       // Re-read the real device state on failure.
       try {
         gifBlockEnabled = await getGifBlockEnabled();
       } catch {}
     } finally {
       gifActing = false;
+    }
+  }
+
+  // The Go side normalizes a pasted URL down to a bare host and rejects anything
+  // that can't be blocked, so it returns the domain actually stored.
+  async function addDomain() {
+    if (addingDomain) return;
+    addingDomain = true;
+    domainError = "";
+    try {
+      const domain = await addBlockedDomain(domainInput);
+      if (!blockedDomains.includes(domain)) {
+        blockedDomains = [...blockedDomains, domain].sort();
+      }
+      domainInput = "";
+    } catch (e: any) {
+      domainError = e?.message ?? String(e);
+    } finally {
+      addingDomain = false;
+    }
+  }
+
+  async function removeDomain(domain: string) {
+    if (removingDomain) return;
+    removingDomain = domain;
+    domainError = "";
+    try {
+      await removeBlockedDomain(domain);
+      blockedDomains = blockedDomains.filter((d) => d !== domain);
+    } catch (e: any) {
+      domainError = `Failed to unblock ${domain}: ${e?.message ?? e}`;
+    } finally {
+      removingDomain = "";
     }
   }
 
@@ -297,24 +349,24 @@
 
     <div class="section-header">Distraction Filter</div>
     <p class="section-note">
-      Blocks GIF pickers in messaging apps with an on-device network filter (a
-      local VPN — nothing leaves the phone). Tested with <strong
-        >Google Messages</strong
-      >
-      and <strong>Signal</strong>. Blocks <strong>Giphy</strong>,
-      <strong>Tenor</strong>, and <strong>Signal's content proxy</strong> (its GIF/link-preview
-      relay) — Signal messaging, calls, and attachments are unaffected.
+      Blocks websites and in-app GIF pickers with an on-device network filter (a
+      local VPN — nothing leaves the phone). GIF providers (<strong
+        >Giphy</strong
+      >, <strong>Tenor</strong>, and
+      <strong>Signal's content proxy</strong>) are always blocked; Signal
+      messaging, calls, and attachments are unaffected. Add your own sites
+      below.
     </p>
     <ul class="app-list">
       <li class="app-row" class:hidden-app={gifBlockEnabled}>
         <div class="app-icon-placeholder">G</div>
-        <span class="app-name">Block GIFs</span>
+        <span class="app-name">Block distracting sites</span>
         <span
           class="badge"
           class:badge-visible={!gifBlockEnabled}
           class:badge-hidden={gifBlockEnabled}
         >
-          {gifBlockEnabled ? "GIFs Blocked" : "GIFs Allowed"}
+          {gifBlockEnabled ? "Filter On" : "Filter Off"}
         </span>
         {#if gifBlockEnabled}
           <button
@@ -330,10 +382,62 @@
             disabled={gifActing}
             on:click={toggleGifBlock}
           >
-            {gifActing ? "…" : "Block"}
+            {gifActing ? "…" : "Turn On"}
           </button>
         {/if}
       </li>
+    </ul>
+
+    <form class="domain-form" on:submit|preventDefault={addDomain}>
+      <input
+        class="domain-input"
+        type="text"
+        placeholder="Block a site — e.g. reddit.com"
+        bind:value={domainInput}
+        disabled={addingDomain}
+      />
+      <button
+        class="btn-hide"
+        type="submit"
+        disabled={addingDomain || domainInput.trim() === ""}
+      >
+        {addingDomain ? "…" : "Add"}
+      </button>
+    </form>
+    {#if domainError}
+      <p class="domain-error">{domainError}</p>
+    {/if}
+    {#if !gifBlockEnabled && (blockedDomains.length > 0 || builtinDomains.length > 0)}
+      <p class="section-note">
+        These take effect once the filter is turned on.
+      </p>
+    {/if}
+
+    <ul class="app-list">
+      {#each blockedDomains as domain (domain)}
+        <li class="app-row" class:hidden-app={gifBlockEnabled}>
+          <div class="app-icon-placeholder">
+            {domain.charAt(0).toUpperCase()}
+          </div>
+          <span class="app-name">{domain}</span>
+          <button
+            class="btn-show"
+            disabled={removingDomain === domain}
+            on:click={() => removeDomain(domain)}
+          >
+            {removingDomain === domain ? "…" : "Unblock"}
+          </button>
+        </li>
+      {/each}
+      {#each builtinDomains as domain (domain)}
+        <li class="app-row" class:hidden-app={gifBlockEnabled}>
+          <div class="app-icon-placeholder">
+            {domain.charAt(0).toUpperCase()}
+          </div>
+          <span class="app-name">{domain}</span>
+          <span class="badge badge-hidden">Always</span>
+        </li>
+      {/each}
     </ul>
 
     {#if visibleFilteredRegularApps.length > 0}
@@ -546,6 +650,39 @@
     font-size: 12px;
     line-height: 1.4;
     margin: 0 0 10px;
+  }
+
+  .domain-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+  }
+  .domain-input {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.6);
+    border: 1px solid var(--border-hero);
+    border-radius: 7px;
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+    color: var(--text-primary);
+    outline: none;
+  }
+  :global([data-theme="dark"]) .domain-input {
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .domain-input::placeholder {
+    color: var(--text-muted);
+  }
+  .domain-input:disabled {
+    opacity: 0.6;
+  }
+  .domain-error {
+    color: var(--color-error-text);
+    font-size: 12px;
+    line-height: 1.4;
+    margin: -4px 0 10px;
   }
 
   .app-list {

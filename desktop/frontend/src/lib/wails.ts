@@ -10,6 +10,10 @@ import {
   GetInstallsBlocked,
   SetGifBlock,
   GetGifBlockEnabled,
+  AddBlockedDomain,
+  RemoveBlockedDomain,
+  GetBlockedDomains,
+  GetBuiltinBlockedDomains,
   InstallAPK,
   IsDeviceOwnerInstalled,
   OpenFileDialog,
@@ -60,12 +64,25 @@ export const allowInstalls = (): Promise<void> => AllowInstalls();
 export const blockInstalls = (): Promise<void> => BlockInstalls();
 export const getInstallsBlocked = (): Promise<boolean> => GetInstallsBlocked();
 
-// GIF filter — an on-device VpnService that blocks GIF-provider hosts so GIF
-// pickers in messaging apps fail to load. Tested with Google Messages and
-// Signal; blocks Giphy, Tenor, and Signal's content proxy. See GifBlockVpnService.
+// Site filter — an on-device VpnService that sinkholes DNS for blocked hosts, so
+// the sites (and in-app GIF pickers) they serve fail to load. It always blocks a
+// built-in list of GIF providers (Giphy, Tenor, Signal's content proxy) and adds
+// whatever domains the user enters below. See GifBlockVpnService.
 export const setGifBlock = (enabled: boolean): Promise<void> =>
   SetGifBlock(enabled);
 export const getGifBlockEnabled = (): Promise<boolean> => GetGifBlockEnabled();
+
+// Takes whatever the user typed (a domain or a pasted URL) and resolves with the
+// normalized host that was actually stored, or rejects with a message to show.
+export const addBlockedDomain = (input: string): Promise<string> =>
+  AddBlockedDomain(input);
+export const removeBlockedDomain = (domain: string): Promise<void> =>
+  RemoveBlockedDomain(domain);
+// The user's own list, stored on the phone.
+export const getBlockedDomains = (): Promise<string[]> => GetBlockedDomains();
+// Always-on hosts compiled into the APK; shown but not removable.
+export const getBuiltinBlockedDomains = (): Promise<string[]> =>
+  GetBuiltinBlockedDomains();
 
 // "Disabling" a store blocks installs via the device-wide
 // DISALLOW_INSTALL_APPS restriction — Play Store stays visible and running

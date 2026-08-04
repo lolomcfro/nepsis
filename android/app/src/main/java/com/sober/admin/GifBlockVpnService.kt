@@ -1,6 +1,7 @@
 package com.sober.admin
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -12,7 +13,8 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 
 /**
- * A minimal on-device DNS-sinkhole VpnService that drops GIF-provider hostnames.
+ * A minimal on-device DNS-sinkhole VpnService that drops GIF-provider hostnames plus any
+ * domains the user has added from the desktop UI (see [BlocklistStore]).
  *
  * Design (see docs/2026-07-11-gif-blocking-feasibility.md, "Build design"):
  * - The tun routes ONLY a private DNS-server address ([DNS_ADDRESS]). All other traffic
@@ -36,8 +38,11 @@ class GifBlockVpnService : VpnService() {
         private const val DNS_ADDRESS = "10.111.222.2" // fake resolver the OS sends queries to
         private const val UPSTREAM_DNS = "1.1.1.1" // real resolver for allowed queries
 
+        // Always blocked, on top of whatever the user adds via BlocklistStore. These are the
+        // GIF-provider hosts the filter was built for; keeping them in code means the feature
+        // still works out of the box and the user can't lose them by clearing their own list.
         // Suffix-matched so subdomains (media0.giphy.com, g.tenor.com, ...) are covered.
-        private val BLOCKED_SUFFIXES =
+        private val BUILTIN_SUFFIXES =
             listOf(
                 "giphy.com",
                 "tenor.com",
@@ -76,6 +81,26 @@ class GifBlockVpnService : VpnService() {
 
     // Writes to the tun happen from multiple forwarding threads; serialize them.
     private val writeLock = Any()
+
+    private lateinit var blocklistStore: BlocklistStore
+
+    // Snapshot of the user's blocked domains. handlePacket() runs on the tun read loop, so it
+    // must never touch SharedPreferences directly — this is refreshed only when the list changes.
+    @Volatile private var userSuffixes: Set<String> = emptySet()
+
+    // Held as a field on purpose: SharedPreferences keeps only a weak reference to listeners,
+    // so a local would be garbage-collected and the list would silently stop updating.
+    private val blocklistListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            userSuffixes = blocklistStore.getDomains()
+        }
+
+    override fun onCreate() {
+        super.onCreate()
+        blocklistStore = BlocklistStore(this)
+        userSuffixes = blocklistStore.getDomains()
+        blocklistStore.registerListener(blocklistListener)
+    }
 
     override fun onStartCommand(
         intent: Intent?,
@@ -136,6 +161,7 @@ class GifBlockVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        blocklistStore.unregisterListener(blocklistListener)
         stopVpn()
         super.onDestroy()
     }
@@ -200,7 +226,7 @@ class GifBlockVpnService : VpnService() {
         val blocked = qname != null && isBlocked(qname)
         // Log EVERY lookup with its decision. On a debuggable build this makes
         // `adb logcat -s GifBlockVpn` a discovery tool: open an app's GIF picker and watch
-        // which hosts it resolves, then add any GIF-related base domain to BLOCKED_SUFFIXES.
+        // which hosts it resolves, then add any GIF-related base domain from the desktop UI.
         // (Suffix matching means you only need the base domain, not each subdomain.)
         if (qname != null) Log.i(TAG, (if (blocked) "BLOCK " else "allow ") + qname)
         if (blocked) {
@@ -246,8 +272,13 @@ class GifBlockVpnService : VpnService() {
 
     private fun isBlocked(qname: String): Boolean {
         val host = qname.lowercase().trimEnd('.')
-        return BLOCKED_SUFFIXES.any { host == it || host.endsWith(".$it") }
+        return matchesAny(host, BUILTIN_SUFFIXES) || matchesAny(host, userSuffixes)
     }
+
+    private fun matchesAny(
+        host: String,
+        suffixes: Collection<String>,
+    ): Boolean = suffixes.any { host == it || host.endsWith(".$it") }
 
     /** Read the first question's QNAME as a dotted string. Returns null on malformed input. */
     private fun parseQName(dns: ByteArray): String? {
