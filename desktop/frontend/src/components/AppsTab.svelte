@@ -671,6 +671,12 @@
     color: var(--text-primary);
     outline: none;
   }
+  /* outline is suppressed above, so give focus its own visible cue — without this
+     there is no indication at all of where keyboard input is going. */
+  .domain-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-bg);
+  }
   :global([data-theme="dark"]) .domain-input {
     background: rgba(255, 255, 255, 0.05);
   }
