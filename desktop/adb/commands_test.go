@@ -342,6 +342,146 @@ func TestSetDeviceOwner(t *testing.T) {
 	})
 }
 
+func TestNormalizeDomain(t *testing.T) {
+	valid := []struct {
+		in   string
+		want string
+	}{
+		{"reddit.com", "reddit.com"},
+		{"  reddit.com  ", "reddit.com"},
+		{"Reddit.COM", "reddit.com"},
+		{"reddit.com.", "reddit.com"},
+		// A pasted link is the common case, so scheme, path, query, and fragment all go.
+		{"https://www.reddit.com/r/all?sort=new#top", "reddit.com"},
+		{"http://news.ycombinator.com/item?id=1", "news.ycombinator.com"},
+		{"https://youtube.com", "youtube.com"},
+		// "www." is dropped so the apex domain is covered too.
+		{"www.reddit.com", "reddit.com"},
+		// A subdomain the user typed deliberately is preserved.
+		{"old.reddit.com", "old.reddit.com"},
+		{"reddit.com:443", "reddit.com"},
+		{"user:pw@reddit.com", "reddit.com"},
+		{"my-site.co.uk", "my-site.co.uk"},
+	}
+	for _, tc := range valid {
+		got, err := adb.NormalizeDomain(tc.in)
+		if err != nil {
+			t.Errorf("NormalizeDomain(%q) unexpected error: %v", tc.in, err)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("NormalizeDomain(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"   ",
+		"com",             // bare TLD would over-block
+		"reddit",          // no domain ending
+		"https://",        // scheme only
+		"www.",            // nothing left after stripping
+		"red dit.com",     // space inside the host
+		"reddit_com.com",  // underscore is not valid in a hostname
+		"-reddit.com",     // label cannot start with a hyphen
+		"reddit-.com",     // label cannot end with a hyphen
+		"https://1.2.3.4", // an IP is not a domain the sinkhole can match
+	}
+	for _, in := range invalid {
+		if got, err := adb.NormalizeDomain(in); err == nil {
+			t.Errorf("NormalizeDomain(%q) = %q, expected an error", in, got)
+		}
+	}
+}
+
+func TestAddBlockedDomain(t *testing.T) {
+	fake := &fakeRunner{}
+	c := adb.NewCommands(fake)
+	if err := c.AddBlockedDomain("reddit.com"); err != nil {
+		t.Fatalf("AddBlockedDomain error: %v", err)
+	}
+	call := strings.Join(fake.calls[0], " ")
+	if !strings.Contains(call, "com.sober.ADD_BLOCKED_DOMAIN") {
+		t.Errorf("expected ADD_BLOCKED_DOMAIN broadcast, got: %s", call)
+	}
+	if !strings.Contains(call, "--es domain reddit.com") {
+		t.Errorf("expected domain extra, got: %s", call)
+	}
+}
+
+func TestRemoveBlockedDomain(t *testing.T) {
+	fake := &fakeRunner{}
+	c := adb.NewCommands(fake)
+	if err := c.RemoveBlockedDomain("reddit.com"); err != nil {
+		t.Fatalf("RemoveBlockedDomain error: %v", err)
+	}
+	call := strings.Join(fake.calls[0], " ")
+	if !strings.Contains(call, "com.sober.REMOVE_BLOCKED_DOMAIN") {
+		t.Errorf("expected REMOVE_BLOCKED_DOMAIN broadcast, got: %s", call)
+	}
+}
+
+func TestGetBlockedDomainsSuccess(t *testing.T) {
+	fake := &callTrackingRunner{
+		responses: map[string]string{
+			"list-owners": "com.sober.admin/.AdminReceiver",
+			"broadcast":   "",
+			"cat":         `["reddit.com","youtube.com"]`,
+			"rm":          "",
+		},
+	}
+	c := adb.NewCommands(fake)
+	domains, err := c.GetBlockedDomains()
+	if err != nil {
+		t.Fatalf("GetBlockedDomains error: %v", err)
+	}
+	if len(domains) != 2 || domains[0] != "reddit.com" || domains[1] != "youtube.com" {
+		t.Errorf("unexpected domains: %v", domains)
+	}
+}
+
+func TestGetBlockedDomainsEmpty(t *testing.T) {
+	fake := &callTrackingRunner{
+		responses: map[string]string{
+			"list-owners": "com.sober.admin/.AdminReceiver",
+			"broadcast":   "",
+			"cat":         `[]`,
+			"rm":          "",
+		},
+	}
+	c := adb.NewCommands(fake)
+	domains, err := c.GetBlockedDomains()
+	if err != nil {
+		t.Fatalf("GetBlockedDomains error: %v", err)
+	}
+	if len(domains) != 0 {
+		t.Errorf("expected no domains, got %v", domains)
+	}
+}
+
+func TestGetBlockedDomainsDeviceError(t *testing.T) {
+	fake := &callTrackingRunner{
+		responses: map[string]string{
+			"list-owners": "com.sober.admin/.AdminReceiver",
+			"broadcast":   "",
+			"cat":         `{"error":"boom"}`,
+			"rm":          "",
+		},
+	}
+	c := adb.NewCommands(fake)
+	if _, err := c.GetBlockedDomains(); err == nil {
+		t.Fatal("expected error when the receiver reports a failure, got nil")
+	}
+}
+
+func TestGetBlockedDomainsNotDeviceOwner(t *testing.T) {
+	fake := &fakeRunner{output: "{}"}
+	c := adb.NewCommands(fake)
+	if _, err := c.GetBlockedDomains(); err == nil {
+		t.Fatal("expected error when SoberAdmin is not the Device Owner, got nil")
+	}
+}
+
 func TestIsDeviceOwnerInstalled(t *testing.T) {
 	t.Run("found", func(t *testing.T) {
 		fake := &fakeRunner{output: "com.sober.admin/.AdminReceiver"}

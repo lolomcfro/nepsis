@@ -47,6 +47,42 @@ class CommandReceiver : BroadcastReceiver() {
             "com.sober.APPLY_RESTRICTIONS" -> {
                 policyManager.applyRestrictions()
             }
+            "com.sober.SET_GIF_BLOCK" -> {
+                if (intent.getBooleanExtra("enabled", false)) {
+                    policyManager.enableGifBlock()
+                } else {
+                    policyManager.disableGifBlock()
+                }
+            }
+            "com.sober.GET_GIF_BLOCK" -> {
+                resultData = policyManager.isGifBlockEnabled().toString()
+            }
+            "com.sober.ADD_BLOCKED_DOMAIN" -> {
+                val domain = intent.getStringExtra("domain") ?: return
+                BlocklistStore(context).add(domain)
+            }
+            "com.sober.REMOVE_BLOCKED_DOMAIN" -> {
+                val domain = intent.getStringExtra("domain") ?: return
+                BlocklistStore(context).remove(domain)
+            }
+            "com.sober.GET_BLOCKED_DOMAINS" -> {
+                // A collection, not a scalar, so it goes back via a file like LIST_APPS rather
+                // than resultData.
+                val result = goAsync()
+                Thread {
+                    val outFile = File(context.cacheDir, "sober_blocked_domains.json")
+                    try {
+                        val json =
+                            BlocklistStore(context).getDomains().sorted()
+                                .joinToString(",", "[", "]") { escapeJson(it) }
+                        outFile.writeText(json)
+                    } catch (e: Exception) {
+                        outFile.writeText("""{"error":${escapeJson(e.toString())}}""")
+                    } finally {
+                        result.finish()
+                    }
+                }.start()
+            }
             "com.sober.EXPORT_CONTACTS" -> {
                 val result = goAsync()
                 Thread {

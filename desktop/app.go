@@ -211,6 +211,63 @@ func (a *App) UninstallApp(pkg string) error {
 	return a.appManager.UninstallApp(pkg)
 }
 
+// AddBlockedDomain adds a site to the phone's block list. The argument is whatever the user
+// typed — a bare domain or a pasted URL — and is normalized here, so the error returned on bad
+// input is safe to show in the UI.
+func (a *App) AddBlockedDomain(input string) (string, error) {
+	if !a.connected {
+		return "", fmt.Errorf("no phone connected")
+	}
+	domain, err := adb.NormalizeDomain(input)
+	if err != nil {
+		return "", err
+	}
+	if err := a.commands.AddBlockedDomain(domain); err != nil {
+		return "", err
+	}
+	return domain, nil
+}
+
+// RemoveBlockedDomain removes a user-added site from the phone's block list.
+func (a *App) RemoveBlockedDomain(domain string) error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.commands.RemoveBlockedDomain(domain)
+}
+
+// GetBlockedDomains returns the sites the user has added to the phone's block list. The
+// always-on built-ins are reported separately by GetBuiltinBlockedDomains.
+func (a *App) GetBlockedDomains() ([]string, error) {
+	if !a.connected {
+		return nil, fmt.Errorf("no phone connected")
+	}
+	return a.commands.GetBlockedDomains()
+}
+
+// GetBuiltinBlockedDomains returns the GIF-provider hosts the filter always blocks. These are
+// compiled into the APK, so this needs no phone connection.
+func (a *App) GetBuiltinBlockedDomains() []string {
+	return adb.BuiltinBlockedDomains
+}
+
+// SetGifBlock enables or disables the on-device DNS-sinkhole VPN filter that blocks
+// GIF-provider hosts (giphy/tenor) inside messaging apps.
+func (a *App) SetGifBlock(enabled bool) error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.commands.SetGifBlock(enabled)
+}
+
+// GetGifBlockEnabled reports whether the GIF filter is currently active on the phone.
+func (a *App) GetGifBlockEnabled() (bool, error) {
+	if !a.connected {
+		return false, fmt.Errorf("no phone connected")
+	}
+	return a.commands.GetGifBlockEnabled()
+}
+
 // GetDeviceInfo returns the human-readable device model and Android OS version.
 func (a *App) GetDeviceInfo() map[string]interface{} {
 	model, androidVersion := "", ""
