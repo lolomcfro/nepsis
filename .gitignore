@@ -34,3 +34,7 @@ android/*.jks
 *.log
 *.tmp
 *.swp
+
+# ─── Python (tools/) ───────────────────────────────────────────────
+__pycache__/
+*.pyc
