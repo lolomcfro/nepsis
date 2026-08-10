@@ -298,8 +298,6 @@
 
   {#if loading}
     <p class="hint">Loading apps from phone…</p>
-  {:else if totalFiltered === 0 && apps.length > 0}
-    <p class="hint">No apps match "{search}"</p>
   {:else if apps.length === 0}
     <p class="hint">No apps found.</p>
   {:else}
@@ -440,7 +438,11 @@
       {/each}
     </ul>
 
-    {#if visibleFilteredRegularApps.length > 0}
+    <!-- Scoped to the app list on purpose: the search box filters apps, and must
+         not take the Distraction Filter above it off screen with them. -->
+    {#if totalFiltered === 0}
+      <p class="hint">No apps match "{search}"</p>
+    {:else if visibleFilteredRegularApps.length > 0}
       <div class="section-header">Apps</div>
       <ul class="app-list">
         {#each visibleFilteredRegularApps as app (app.package)}
