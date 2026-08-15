@@ -1,5 +1,6 @@
 package com.sober.admin
 
+import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -14,6 +15,13 @@ class PolicyManager(
     private val dpm: DevicePolicyManager,
     private val admin: ComponentName,
 ) {
+    private companion object {
+        // UserManager.DISALLOW_ADD_PRIVATE_PROFILE, inlined because it is API 35 and this
+        // app compiles against 34.
+        const val DISALLOW_ADD_PRIVATE_PROFILE = "no_add_private_profile"
+        const val ANDROID_15 = 35
+    }
+
     fun hideApp(packageName: String) {
         dpm.setApplicationHidden(admin, packageName, true)
     }
@@ -67,6 +75,91 @@ class PolicyManager(
     fun applyRestrictions() {
         dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         blockInstalls()
+    }
+
+    /**
+     * Stop new user profiles being created on the phone.
+     *
+     * A second profile walks around everything else here. Hidden apps, blocked installs, and
+     * the DNS filter are all per-user, so anything shut off in the owner profile is simply
+     * available again in a fresh one, and creating one takes a few taps.
+     *
+     * "Another profile" has three shapes, and blocking only the first would leave the promise
+     * unmet: a secondary or guest user, a work profile, and — from Android 15 — a Private
+     * Space, which any user can create from Settings without a management app involved.
+     *
+     * Deliberately not part of applyRestrictions: it also blocks legitimate uses, so it is
+     * offered as a toggle and left off by default rather than imposed with the rest of setup.
+     */
+    fun blockUserCreation() {
+        dpm.addUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
+        dpm.addUserRestriction(admin, UserManager.DISALLOW_ADD_MANAGED_PROFILE)
+        setPrivateProfileRestriction(blocked = true)
+    }
+
+    fun allowUserCreation() {
+        dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
+        dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADD_MANAGED_PROFILE)
+        setPrivateProfileRestriction(blocked = false)
+    }
+
+    /**
+     * Apply or lift the Private Space restriction, which only exists from Android 15.
+     *
+     * The key is a string literal because UserManager.DISALLOW_ADD_PRIVATE_PROFILE lands in
+     * API 35 and this app compiles against 34. Guarded by version and wrapped, so a build that
+     * does not recognise the key cannot take the other two restrictions down with it.
+     */
+    private fun setPrivateProfileRestriction(blocked: Boolean) {
+        if (Build.VERSION.SDK_INT < ANDROID_15) return
+        try {
+            if (blocked) {
+                dpm.addUserRestriction(admin, DISALLOW_ADD_PRIVATE_PROFILE)
+            } else {
+                dpm.clearUserRestriction(admin, DISALLOW_ADD_PRIVATE_PROFILE)
+            }
+        } catch (e: Exception) {
+            Log.e("SoberPolicy", "private profile restriction (blocked=$blocked) failed: $e")
+        }
+    }
+
+    /**
+     * Whether profile creation is blocked. Reads DISALLOW_ADD_USER, which blockUserCreation
+     * always sets, so it stands for the whole group rather than being checked three times.
+     */
+    fun isUserCreationBlocked(): Boolean {
+        return dpm.getUserRestrictions(admin).getBoolean(UserManager.DISALLOW_ADD_USER, false)
+    }
+
+    /**
+     * Grant SoberAdmin the contacts permissions its backup and restore need.
+     *
+     * READ_CONTACTS and WRITE_CONTACTS are runtime permissions, and this app has no way to
+     * prompt for them — it ships with no launcher activity at all. Declaring them in the
+     * manifest is not enough on API 23+, so whether the contacts backup works at all depends
+     * on something granting them out of band.
+     *
+     * A Device Owner can grant itself a permission it has declared, so do that rather than
+     * depend on Android's provisioning-time default grants, which vary by build and which
+     * GrapheneOS's Contact Scopes sits on top of. Idempotent, so calling it before every
+     * contacts operation also repairs phones provisioned by an older build of this app.
+     */
+    fun ensureContactsPermissions() {
+        val permissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+        for (permission in permissions) {
+            try {
+                dpm.setPermissionGrantState(
+                    admin,
+                    context.packageName,
+                    permission,
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+                )
+            } catch (e: Exception) {
+                // SecurityException if we are not actually Device Owner. Nothing useful to do
+                // here — let the contacts operation fail with its own, clearer message.
+                Log.e("SoberPolicy", "granting $permission failed: $e")
+            }
+        }
     }
 
     /**

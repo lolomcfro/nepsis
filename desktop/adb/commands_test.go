@@ -914,6 +914,94 @@ func TestClearDeviceOwner(t *testing.T) {
 	})
 }
 
+func TestSetProfileBlock(t *testing.T) {
+	// The phone agrees with what was asked: the happy path.
+	for _, enabled := range []bool{true, false} {
+		var setCall string
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			if hasArg(args, "com.sober.SET_PROFILE_BLOCK") {
+				setCall = strings.Join(args, " ")
+				return "", nil
+			}
+			return fmt.Sprintf(`Broadcast completed: result=0, data="%v"`, enabled), nil
+		}}
+		if err := adb.NewCommands(fake).SetProfileBlock(enabled); err != nil {
+			t.Fatalf("SetProfileBlock(%v) error: %v", enabled, err)
+		}
+		if !strings.Contains(setCall, "com.sober.SET_PROFILE_BLOCK") {
+			t.Errorf("expected SET_PROFILE_BLOCK broadcast, got: %s", setCall)
+		}
+		if !strings.Contains(setCall, fmt.Sprintf("enabled %v", enabled)) {
+			t.Errorf("expected enabled=%v in broadcast, got: %s", enabled, setCall)
+		}
+	}
+
+	// am broadcast prints result=0 even when the receiver's addUserRestriction was refused,
+	// so a silent no-op must not be reported to the UI as a safeguard that is now on.
+	t.Run("read-back disagrees", func(t *testing.T) {
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			if hasArg(args, "com.sober.SET_PROFILE_BLOCK") {
+				return "", nil
+			}
+			return `Broadcast completed: result=0, data="false"`, nil
+		}}
+		err := adb.NewCommands(fake).SetProfileBlock(true)
+		if err == nil {
+			t.Fatal("expected an error when the phone did not apply the change")
+		}
+		if !strings.Contains(err.Error(), "did not apply") {
+			t.Errorf("expected a message about the change not applying, got: %v", err)
+		}
+	})
+
+	// An admin predating this command answers nothing at all.
+	t.Run("read-back unavailable", func(t *testing.T) {
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			return "Broadcast completed: result=0", nil
+		}}
+		err := adb.NewCommands(fake).SetProfileBlock(true)
+		if err == nil {
+			t.Fatal("expected an error when the change cannot be confirmed")
+		}
+		if !strings.Contains(err.Error(), "could not confirm") {
+			t.Errorf("expected a message about being unable to confirm, got: %v", err)
+		}
+	})
+}
+
+func TestGetProfileBlockEnabled(t *testing.T) {
+	t.Run("blocked", func(t *testing.T) {
+		fake := &fakeRunner{output: `Broadcast completed: result=0, data="true"`}
+		blocked, err := adb.NewCommands(fake).GetProfileBlockEnabled()
+		if err != nil {
+			t.Fatalf("GetProfileBlockEnabled error: %v", err)
+		}
+		if !blocked {
+			t.Error("expected blocked=true, got false")
+		}
+	})
+
+	t.Run("allowed", func(t *testing.T) {
+		fake := &fakeRunner{output: `Broadcast completed: result=0, data="false"`}
+		blocked, err := adb.NewCommands(fake).GetProfileBlockEnabled()
+		if err != nil {
+			t.Fatalf("GetProfileBlockEnabled error: %v", err)
+		}
+		if blocked {
+			t.Error("expected blocked=false, got true")
+		}
+	})
+
+	// An admin predating this command answers nothing; the caller must see an error
+	// rather than a silent "profiles are allowed".
+	t.Run("no result data", func(t *testing.T) {
+		fake := &fakeRunner{output: "Broadcast completed: result=0"}
+		if _, err := adb.NewCommands(fake).GetProfileBlockEnabled(); err == nil {
+			t.Fatal("expected error when broadcast returns no result data")
+		}
+	})
+}
+
 func TestGetKnownStoreList(t *testing.T) {
 	stores := adb.GetKnownStoreList()
 	if len(stores) == 0 {
