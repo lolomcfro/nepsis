@@ -466,7 +466,9 @@ func (a *App) GetContactsBackupInfo() map[string]interface{} {
 	}
 }
 
-// RunReset shows all hidden apps and removes Device Owner.
+// RunReset shows all hidden apps, lifts the install restriction, turns the site filter off,
+// and removes Device Owner — in that order, because every undo except the last one needs
+// Device Owner still to be in place.
 // Must be called before the phone is disconnected. Contacts restore is separate.
 func (a *App) RunReset() error {
 	if !a.connected {
@@ -499,7 +501,21 @@ func (a *App) RunReset() error {
 		return fmt.Errorf("allow installs: %w", err)
 	}
 	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "unhide", "status": "done"})
-	// Step 2: Remove Device Owner
+	// Step 2: Take down the site filter, for exactly the same reason as the restriction
+	// above. Disabling it calls setAlwaysOnVpnPackage, which only a Device Owner may do,
+	// so clearing Device Owner first strands the phone with SoberAdmin pinned as an
+	// always-on VPN and no privileged caller left to unpin it — leaving the user to
+	// uninstall the app on the phone to get their DNS back.
+	//
+	// Sent unconditionally rather than gated on GetGifBlockEnabled: clearing an
+	// always-on package that was never set is a no-op, and skipping the check means one
+	// less round trip that could fail and abort a reset that was going to work.
+	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "filter", "status": "running"})
+	if err := a.commands.SetGifBlock(false); err != nil {
+		return fmt.Errorf("turn off distraction filter: %w", err)
+	}
+	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "filter", "status": "done"})
+	// Step 3: Remove Device Owner
 	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "device-owner", "status": "running"})
 	if err := a.commands.ClearDeviceOwner(); err != nil {
 		return fmt.Errorf("clear device owner: %w", err)
