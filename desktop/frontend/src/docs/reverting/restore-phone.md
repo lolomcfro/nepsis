@@ -2,23 +2,20 @@
 
 Everything Nepsis does is reversible **from the app** — you do not need to factory-reset the phone to undo it.
 
-## Before you reset
-
-If the **Distraction Filter** is on, turn it off first: **Apps** tab → **Allow** next to _Block distracting sites_.
-
-Do this while Nepsis still controls the phone. The reset removes SoberAdmin's Device Owner status, and after that Nepsis can no longer switch the filter off — you would have to uninstall SoberAdmin on the phone to clear it.
-
 ## Steps
 
 1. Connect the phone and open Nepsis (USB debugging on, tap **Allow** on the phone — same as setup).
 2. Go to the **Setup** tab and click **Remove Accountability Mode**.
 3. Type `RESET` to confirm, then click **Reset Everything**.
 
-The reset does three things:
+The reset works through four things, in this order:
 
 - **Un-hides every app** that was hidden
-- **Removes the app-install block**
+- **Removes the app-install block**, including the block on installing from outside an app store
+- **Turns the Distraction Filter off**, if it was on
 - **Removes SoberAdmin as Device Owner**
+
+The order matters, and it is why the reset can stop partway with an error rather than carrying on. Everything above the last step can only be undone while SoberAdmin is still Device Owner, so if one of them fails, Nepsis stops instead of removing the one thing that could still fix it.
 
 If you backed up contacts during setup, Nepsis offers to restore them once the reset finishes — you do not need to do it beforehand.
 
@@ -32,7 +29,7 @@ Then sign back into your Google account(s) under **Settings → Accounts**.
 
 ## Private DNS
 
-If you used the Distraction Filter, it set **Private DNS** to _Automatic_ and the reset does not put it back — Android does not report what the setting was before.
+If you used the Distraction Filter, it set **Private DNS** to _Automatic_. The reset turns the filter off but does not put this setting back — Android does not report what it was before.
 
 Once SoberAdmin is uninstalled the setting is yours to change again, under **Settings → Network & internet → Private DNS**. If you never chose a provider yourself, _Automatic_ is the stock default and there is nothing to undo.
 
