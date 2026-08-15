@@ -56,6 +56,11 @@
           "id": "deleting-apps",
           "title": "Deleting Apps",
           "file": "app-management/deleting-apps.md"
+        },
+        {
+          "id": "distraction-filter",
+          "title": "Distraction Filter",
+          "file": "app-management/distraction-filter.md"
         }
       ]
     },
@@ -72,6 +77,11 @@
           "id": "no-device",
           "title": "No Device Found",
           "file": "troubleshooting/no-device.md"
+        },
+        {
+          "id": "blocked-site-still-loads",
+          "title": "A Blocked Site Still Loads",
+          "file": "troubleshooting/blocked-site-still-loads.md"
         }
       ]
     }

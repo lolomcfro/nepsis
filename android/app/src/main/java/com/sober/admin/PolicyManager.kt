@@ -3,8 +3,11 @@ package com.sober.admin
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.UserManager
+import android.util.Log
 
 class PolicyManager(
     private val context: Context,
@@ -64,5 +67,73 @@ class PolicyManager(
     fun applyRestrictions() {
         dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         blockInstalls()
+    }
+
+    /**
+     * Pin SoberAdmin itself as the always-on VPN so its DNS-sinkhole filter can't be disabled by
+     * the user, then start the tun. lockdown is false on purpose: the filter routes only DNS into
+     * the tun and lets all other traffic use the real network, so lockdown=true would black-hole
+     * everything non-DNS. As a Device Owner, setting always-on also exempts us from the VPN consent
+     * dialog, which is what makes this enable-able headlessly over ADB.
+     */
+    fun enableGifBlock() {
+        clearPrivateDns()
+        try {
+            // lockdownEnabled = false (see method doc — DNS-only tun must not black-hole other traffic).
+            dpm.setAlwaysOnVpnPackage(admin, context.packageName, false)
+        } catch (e: Exception) {
+            // NameNotFoundException / UnsupportedOperationException on odd OEM builds.
+            Log.e("SoberPolicy", "setAlwaysOnVpnPackage(enable) failed: $e")
+        }
+        context.startService(
+            Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_START),
+        )
+    }
+
+    /** Clear the always-on pin and tear down the tun. */
+    fun disableGifBlock() {
+        try {
+            dpm.setAlwaysOnVpnPackage(admin, null, false)
+        } catch (e: Exception) {
+            Log.e("SoberPolicy", "setAlwaysOnVpnPackage(disable) failed: $e")
+        }
+        context.startService(
+            Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_STOP),
+        )
+    }
+
+    /**
+     * Take Private DNS off any user-chosen DoH/DoT host so the sinkhole can actually see lookups.
+     *
+     * If the user (or an OEM default) points Private DNS at, say, dns.google, resolution happens
+     * inside an encrypted session to that host and never reaches our fake resolver — every blocked
+     * domain would silently resolve fine. Opportunistic mode is the closest thing to "off" the
+     * Device Owner API offers, and it is what we want: it unpins the specified host, and since our
+     * tun's resolver doesn't advertise DoT it falls back to plaintext DNS through the sinkhole.
+     * Setting it as Device Owner also stops the user changing it back.
+     *
+     * Opportunistic is Android's own default ("Automatic"), so disableGifBlock deliberately does
+     * not try to restore a previous value — there is no API to read the user's old choice, and
+     * leaving it here matches stock behaviour.
+     *
+     * No-op below Android 10 (API 29), where the API and Private DNS itself don't exist.
+     */
+    private fun clearPrivateDns() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        try {
+            dpm.setGlobalPrivateDnsModeOpportunistic(admin)
+        } catch (e: Exception) {
+            // UnsupportedOperationException on OEM builds that lock this down.
+            Log.e("SoberPolicy", "setGlobalPrivateDnsModeOpportunistic failed: $e")
+        }
+    }
+
+    /** True when SoberAdmin is pinned as the always-on VPN, i.e. the GIF filter is active. */
+    fun isGifBlockEnabled(): Boolean {
+        return try {
+            dpm.getAlwaysOnVpnPackage(admin) == context.packageName
+        } catch (e: Exception) {
+            false
+        }
     }
 }
