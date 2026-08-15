@@ -298,7 +298,16 @@ func TestSetDeviceOwner(t *testing.T) {
 	})
 
 	t.Run("accounts on device", func(t *testing.T) {
-		fake := &fakeRunner{err: errors.New("exit status 255\njava.lang.IllegalStateException: there are already some accounts on the device")}
+		accountsErr := errors.New("exit status 255\njava.lang.IllegalStateException: there are already some accounts on the device")
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			switch {
+			case hasArg(args, "set-device-owner"):
+				return "", accountsErr
+			case hasArg(args, "account"):
+				return "Account {name=a@b.com, type=com.google}", nil
+			}
+			return "", nil
+		}}
 		c := adb.NewCommands(fake)
 		err := c.SetDeviceOwner()
 		if err == nil {
@@ -306,6 +315,122 @@ func TestSetDeviceOwner(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "Google accounts are still on this device") {
 			t.Errorf("expected friendly message, got: %v", err)
+		}
+	})
+
+	// Any account type blocks set-device-owner. With no Google account to point at, the
+	// message must not tell the user to remove Google accounts they do not have.
+	t.Run("non-google account on device", func(t *testing.T) {
+		accountsErr := errors.New("exit status 255\njava.lang.IllegalStateException: there are already some accounts on the device")
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			if hasArg(args, "set-device-owner") {
+				return "", accountsErr
+			}
+			return "", nil // dumpsys account: no accounts of type com.google
+		}}
+		c := adb.NewCommands(fake)
+		err := c.SetDeviceOwner()
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		if strings.Contains(err.Error(), "Google") {
+			t.Errorf("expected message not to name Google, got: %v", err)
+		}
+		if !strings.Contains(err.Error(), "blocking setup") {
+			t.Errorf("expected generic account message, got: %v", err)
+		}
+	})
+
+	// Android refuses to set a device owner while secondary user profiles exist. The raw
+	// refusal names neither the profiles nor where to remove them; these cases cover the
+	// translation, and that the original error survives whenever it cannot be made better.
+	t.Run("secondary user profiles", func(t *testing.T) {
+		usersErr := errors.New("exit status 255\njava.lang.IllegalStateException: " +
+			"Not allowed to set the device owner because there are already several users on the device")
+		userList := "Users:\n\tUserInfo{0:Owner:c13} running\n\tUserInfo{10:Work:410} running\n"
+
+		t.Run("names the profiles", func(t *testing.T) {
+			fake := &funcRunner{fn: func(args ...string) (string, error) {
+				switch {
+				case hasArg(args, "set-device-owner"):
+					return "", usersErr
+				case hasArg(args, "users"):
+					return userList, nil
+				}
+				return "", nil
+			}}
+			err := adb.NewCommands(fake).SetDeviceOwner()
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			if !strings.Contains(err.Error(), "Work") {
+				t.Errorf("expected the profile name in the message, got: %v", err)
+			}
+			if strings.Contains(err.Error(), "Owner") {
+				t.Errorf("expected the primary owner to be excluded, got: %v", err)
+			}
+		})
+
+		t.Run("unnamed profile falls back to its id", func(t *testing.T) {
+			fake := &funcRunner{fn: func(args ...string) (string, error) {
+				switch {
+				case hasArg(args, "set-device-owner"):
+					return "", usersErr
+				case hasArg(args, "users"):
+					return "Users:\n\tUserInfo{0:Owner:c13} running\n\tUserInfo{11::410}\n", nil
+				}
+				return "", nil
+			}}
+			err := adb.NewCommands(fake).SetDeviceOwner()
+			if err == nil || !strings.Contains(err.Error(), "User 11") {
+				t.Errorf("expected fallback to the user id, got: %v", err)
+			}
+		})
+
+		t.Run("keeps the original error when users cannot be listed", func(t *testing.T) {
+			fake := &funcRunner{fn: func(args ...string) (string, error) {
+				switch {
+				case hasArg(args, "set-device-owner"):
+					return "", usersErr
+				case hasArg(args, "users"):
+					return "", errors.New("adb fail")
+				}
+				return "", nil
+			}}
+			err := adb.NewCommands(fake).SetDeviceOwner()
+			if err == nil || !strings.Contains(err.Error(), "several users on the device") {
+				t.Errorf("expected the original error to survive, got: %v", err)
+			}
+		})
+
+		t.Run("keeps the original error when only the owner exists", func(t *testing.T) {
+			fake := &funcRunner{fn: func(args ...string) (string, error) {
+				switch {
+				case hasArg(args, "set-device-owner"):
+					return "", usersErr
+				case hasArg(args, "users"):
+					return "Users:\n\tUserInfo{0:Owner:c13} running\n", nil
+				}
+				return "", nil
+			}}
+			err := adb.NewCommands(fake).SetDeviceOwner()
+			if err == nil || !strings.Contains(err.Error(), "several users on the device") {
+				t.Errorf("expected the original error to survive, got: %v", err)
+			}
+		})
+	})
+
+	// An unrecognized failure must pass through untouched rather than be reinterpreted.
+	t.Run("unrelated error passes through", func(t *testing.T) {
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			if hasArg(args, "set-device-owner") {
+				return "", errors.New("exit status 1\nsomething else entirely")
+			}
+			return "", nil
+		}}
+		err := adb.NewCommands(fake).SetDeviceOwner()
+		if err == nil || !strings.Contains(err.Error(), "something else entirely") {
+			t.Errorf("expected the original error, got: %v", err)
 		}
 	})
 

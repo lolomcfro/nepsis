@@ -432,6 +432,66 @@ func (c *Commands) checkExistingDeviceOwner() error {
 	return nil
 }
 
+// Wording Android's DevicePolicyManagerService uses when it refuses set-device-owner.
+// Matched against the error text because Runner.Run folds the command's combined output
+// into the error it returns.
+const (
+	accountsRefusal = "there are already some accounts on the device"
+	usersRefusal    = "several users on the device"
+)
+
+// userInfoRe matches the UserInfo{<id>:<name>:<flags>} lines `pm list users` prints.
+var userInfoRe = regexp.MustCompile(`UserInfo\{(\d+):([^:]*):`)
+
+// secondaryUserNames returns the names of every user profile other than the primary owner
+// (id 0). Returns nil when the list cannot be read or holds only the owner.
+func (c *Commands) secondaryUserNames() []string {
+	out, err := c.runner.Run("shell", "pm", "list", "users")
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, m := range userInfoRe.FindAllStringSubmatch(out, -1) {
+		if m[1] == "0" {
+			continue
+		}
+		name := strings.TrimSpace(m[2])
+		if name == "" {
+			name = "User " + m[1]
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
+// describeUserProfileBlock turns the framework's "several users" refusal into a message
+// naming the profiles that have to go. Android refuses to set a device owner while any
+// secondary user exists, and the raw refusal does not say which ones or where to find
+// them. Returns the original error untouched when the profiles cannot be listed, so the
+// caller is never left with less information than before.
+func (c *Commands) describeUserProfileBlock(orig error) error {
+	names := c.secondaryUserNames()
+	if len(names) == 0 {
+		return orig
+	}
+	return fmt.Errorf("this phone has other user profiles (%s) — Android will not allow "+
+		"setup while they exist. Remove them in Settings › System › Users, then try again",
+		strings.Join(names, ", "))
+}
+
+// describeAccountBlock picks the wording for the framework's "some accounts" refusal.
+// Any account type blocks set-device-owner, not just Google, so naming Google is only
+// right when there is actually a Google account to remove — otherwise a phone without
+// Google services is told to remove accounts it does not have.
+func (c *Commands) describeAccountBlock() error {
+	if n, _ := c.CountGoogleAccounts(); n > 0 {
+		return fmt.Errorf("Google accounts are still on this device — " +
+			"go to Settings › Accounts and remove them all, then try again")
+	}
+	return fmt.Errorf("an account on this phone is blocking setup — " +
+		"go to Settings › Accounts and remove every account listed, then try again")
+}
+
 // SetDeviceOwner grants Device Owner to SoberAdmin.
 func (c *Commands) SetDeviceOwner() error {
 	if err := c.checkExistingDeviceOwner(); err != nil {
@@ -449,13 +509,15 @@ func (c *Commands) SetDeviceOwner() error {
 		if err == nil {
 			break
 		}
-		if strings.Contains(err.Error(), "there are already some accounts on the device") && attempt < maxRetries-1 {
-			time.Sleep(1 * time.Second)
-			continue
+		if strings.Contains(err.Error(), accountsRefusal) {
+			if attempt < maxRetries-1 {
+				time.Sleep(1 * time.Second)
+				continue
+			}
+			return c.describeAccountBlock()
 		}
-		if strings.Contains(err.Error(), "there are already some accounts on the device") {
-			return fmt.Errorf("Google accounts are still on this device — " +
-				"go to Settings › Accounts and remove them all, then try again")
+		if strings.Contains(err.Error(), usersRefusal) {
+			return c.describeUserProfileBlock(err)
 		}
 		return err
 	}
