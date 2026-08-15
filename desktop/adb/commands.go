@@ -203,6 +203,33 @@ func (c *Commands) GetGifBlockEnabled() (bool, error) {
 	return m[1] == "true", nil
 }
 
+// GetPrivateDnsBypassing reports whether the phone has a Private DNS provider configured that
+// SoberAdmin cannot clear, which defeats the site filter completely and silently.
+//
+// Enabling the filter normally forces Private DNS to Automatic, but the Device Owner API for
+// that is Android 10+. Private DNS itself exists from Android 9, and the APK's minSdk is
+// Android 8, so an Android 9 phone can sit with a provider pinned while the filter believes it
+// is running: every lookup travels inside an encrypted session to that provider and never
+// reaches the sinkhole. Nothing on the phone can correct it, so the desktop asks and warns.
+//
+// False on every other version — below Android 9 there is no Private DNS, and from Android 10
+// enabling the filter has already cleared it.
+func (c *Commands) GetPrivateDnsBypassing() (bool, error) {
+	out, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.GET_PRIVATE_DNS_BYPASS",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	if err != nil {
+		return false, err
+	}
+	m := installsBlockedResultRe.FindStringSubmatch(out)
+	if m == nil {
+		return false, fmt.Errorf("GET_PRIVATE_DNS_BYPASS: no result data in broadcast output: %s", out)
+	}
+	return m[1] == "true", nil
+}
+
 // NormalizeDomain reduces whatever the user typed into the bare host the on-device filter
 // matches on. People paste links, not domains, so a full URL, a "www." prefix, stray
 // whitespace, or mixed case all have to survive; anything that would over-block or that

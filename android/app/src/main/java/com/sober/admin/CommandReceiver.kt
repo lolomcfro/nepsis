@@ -60,6 +60,9 @@ class CommandReceiver : BroadcastReceiver() {
             "com.sober.GET_GIF_BLOCK" -> {
                 resultData = policyManager.isGifBlockEnabled().toString()
             }
+            "com.sober.GET_PRIVATE_DNS_BYPASS" -> {
+                resultData = policyManager.isPrivateDnsBypassing().toString()
+            }
             "com.sober.ADD_BLOCKED_DOMAIN" -> {
                 val domain = intent.getStringExtra("domain") ?: return
                 BlocklistStore(context).add(domain)
