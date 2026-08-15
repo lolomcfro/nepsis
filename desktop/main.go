@@ -12,7 +12,7 @@ func main() {
 
 	// Create application with options
 	err := wails.Run(&options.App{
-		Title:  "Sober",
+		Title:  "Nepsis",
 		Width:  900,
 		Height: 650,
 		AssetServer: &assetserver.Options{

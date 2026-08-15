@@ -71,6 +71,21 @@ class PolicyManager(
     }
 
     /**
+     * Undo applyRestrictions in full. Kept as its own method rather than folding the
+     * DISALLOW_INSTALL_UNKNOWN_SOURCES clear into allowInstalls(), because allowInstalls is also
+     * the Apps tab's store toggle: clearing both there would mean a Block → Allow → Block cycle
+     * silently dropped the unknown-sources restriction, since blockInstalls does not re-add it.
+     *
+     * Only a Device Owner may clear a user restriction, so the reset has to call this before it
+     * clears Device Owner — otherwise DISALLOW_INSTALL_UNKNOWN_SOURCES is stuck for good and
+     * sideloading stays blocked on a phone the user believes is restored.
+     */
+    fun clearRestrictions() {
+        dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        allowInstalls()
+    }
+
+    /**
      * Pin SoberAdmin itself as the always-on VPN so its DNS-sinkhole filter can't be disabled by
      * the user, then start the tun. lockdown is false on purpose: the filter routes only DNS into
      * the tun and lets all other traffic use the real network, so lockdown=true would black-hole

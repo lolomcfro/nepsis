@@ -1,0 +1,141 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Create debug keystore
+        run: |
+          mkdir -p ~/.android
+          keytool -genkey -v \
+            -keystore ~/.android/debug.keystore \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US"
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sober-admin-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+  build:
+    needs: android
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sober-admin-apk
+          path: desktop/assets/
+      - name: Place APK
+        shell: bash
+        run: mv desktop/assets/app-release.apk desktop/assets/sober-admin.apk
+
+      - name: Set product version from tag
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          node -e "const fs=require('fs'),p='desktop/wails.json',j=JSON.parse(fs.readFileSync(p));j.info=j.info||{};j.info.productVersion=process.argv[1];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n')" "$VERSION"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install frontend dependencies
+        working-directory: desktop/frontend
+        run: npm ci
+      - name: Build frontend
+        working-directory: desktop/frontend
+        run: npm run build
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+      - name: Install Linux system dependencies
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0
+
+      - name: Build desktop app (Linux)
+        if: matrix.platform == 'linux'
+        working-directory: desktop
+        run: |
+          wails build
+          tar czf nepsis-linux-amd64.tar.gz -C build/bin nepsis
+
+      - name: Build desktop app (Windows)
+        if: matrix.platform == 'windows'
+        working-directory: desktop
+        shell: bash
+        run: |
+          wails build -nsis
+          mv build/bin/nepsis-amd64-installer.exe build/bin/nepsis-windows-amd64-installer.exe
+
+      - name: Build desktop app (macOS)
+        if: matrix.platform == 'macos'
+        working-directory: desktop
+        run: |
+          wails build -platform darwin/universal
+          ditto -c -k --keepParent build/bin/nepsis.app nepsis-macos-universal.zip
+
+      - name: Collect release asset
+        shell: bash
+        run: |
+          mkdir -p dist
+          case "${{ matrix.platform }}" in
+            linux)   cp desktop/nepsis-linux-amd64.tar.gz dist/ ;;
+            windows) cp desktop/build/bin/nepsis-windows-amd64-installer.exe dist/ ;;
+            macos)   cp desktop/nepsis-macos-universal.zip dist/ ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nepsis-${{ matrix.platform }}
+          path: dist/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nepsis-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: sober-admin-apk
+          path: dist
+      - name: Rename APK asset
+        run: mv dist/app-release.apk dist/sober-admin.apk
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

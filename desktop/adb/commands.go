@@ -159,6 +159,19 @@ func (c *Commands) ApplyRestrictions() error {
 	return err
 }
 
+// ClearRestrictions broadcasts CLEAR_RESTRICTIONS to lift both restrictions ApplyRestrictions
+// puts on. AllowInstalls clears only DISALLOW_INSTALL_APPS — it backs the Apps tab's store
+// toggle, where dropping DISALLOW_INSTALL_UNKNOWN_SOURCES too would be wrong — so the reset
+// needs this fuller undo instead, and needs it while Device Owner is still in place.
+func (c *Commands) ClearRestrictions() error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.CLEAR_RESTRICTIONS",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	return err
+}
+
 // SetGifBlock toggles the on-device DNS-sinkhole VPN filter that blocks GIF-provider
 // hosts (giphy/tenor). When enabled, SoberAdmin pins itself as an always-on VPN; when
 // disabled, the pin is cleared and the tun torn down. See SET_GIF_BLOCK in CommandReceiver.

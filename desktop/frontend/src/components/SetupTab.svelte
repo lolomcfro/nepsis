@@ -197,10 +197,15 @@
     confirmInput = "";
     resetSteps = [
       { label: "Unhiding all apps", status: "pending" },
+      { label: "Turning off the Distraction Filter", status: "pending" },
       { label: "Deactivating Accountability Mode", status: "pending" },
     ];
     const off = onResetStep((e) => {
-      const map: Record<string, number> = { unhide: 0, "device-owner": 1 };
+      const map: Record<string, number> = {
+        unhide: 0,
+        filter: 1,
+        "device-owner": 2,
+      };
       const i = map[e.step];
       if (i !== undefined) {
         resetSteps[i] = { ...resetSteps[i], status: e.status };
