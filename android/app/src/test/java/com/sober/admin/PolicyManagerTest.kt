@@ -117,16 +117,20 @@ class PolicyManagerTest {
         assert(!policyManager.isInstallsBlocked())
     }
 
+    // Blocking only DISALLOW_ADD_USER would leave work profiles as an open route around
+    // every other control, so both restrictions have to go on together.
     @Test
-    fun `blockUserCreation calls addUserRestriction with DISALLOW_ADD_USER`() {
+    fun `blockUserCreation blocks both secondary users and work profiles`() {
         policyManager.blockUserCreation()
         verify(dpm).addUserRestriction(eq(admin), eq(UserManager.DISALLOW_ADD_USER))
+        verify(dpm).addUserRestriction(eq(admin), eq(UserManager.DISALLOW_ADD_MANAGED_PROFILE))
     }
 
     @Test
-    fun `allowUserCreation calls clearUserRestriction with DISALLOW_ADD_USER`() {
+    fun `allowUserCreation clears both restrictions`() {
         policyManager.allowUserCreation()
         verify(dpm).clearUserRestriction(eq(admin), eq(UserManager.DISALLOW_ADD_USER))
+        verify(dpm).clearUserRestriction(eq(admin), eq(UserManager.DISALLOW_ADD_MANAGED_PROFILE))
     }
 
     @Test

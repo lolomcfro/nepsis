@@ -377,8 +377,9 @@
     <p class="section-note">
       A second user profile on the phone starts fresh: hidden apps come back,
       installs are allowed again, and the site filter does not apply there.
-      Blocking new profiles closes that route. Leave it off if you use a guest
-      or work profile — existing profiles are not affected either way.
+      Blocking new profiles closes that route — guest users, work profiles, and
+      Private Space on Android 15. Leave it off if you rely on any of those.
+      Profiles that already exist are not affected either way.
     </p>
     <ul class="app-list">
       <li class="app-row" class:hidden-app={profileBlockEnabled}>

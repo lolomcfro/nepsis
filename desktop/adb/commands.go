@@ -190,10 +190,10 @@ func (c *Commands) GetGifBlockEnabled() (bool, error) {
 	return m[1] == "true", nil
 }
 
-// SetProfileBlock toggles the DISALLOW_ADD_USER restriction, which stops new user profiles
-// being created on the phone. A second profile is a way around every other control here —
-// hidden apps, blocked installs, and the DNS filter are all per-user — so this closes that
-// route. Off by default: it also blocks guest and work profiles, which is the user's call.
+// SetProfileBlock toggles the restrictions that stop new user profiles being created on the
+// phone. A second profile is a way around every other control here — hidden apps, blocked
+// installs, and the DNS filter are all per-user — so this closes that route. Off by default:
+// it also blocks guest users, work profiles, and Private Space, which is the user's call.
 func (c *Commands) SetProfileBlock(enabled bool) error {
 	_, err := c.runner.Run(
 		"shell", "am", "broadcast",
@@ -201,7 +201,22 @@ func (c *Commands) SetProfileBlock(enabled bool) error {
 		"--ez", "enabled", strconv.FormatBool(enabled),
 		"-n", "com.sober.admin/.CommandReceiver",
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	// am broadcast always prints result=0, and the receiver has no way to hand a
+	// SecurityException back through it, so a refused addUserRestriction looks exactly like
+	// success — and the UI would then show a safeguard that is not actually on. Unlike the
+	// other toggles this state is cheap to read back, so confirm it instead of trusting the
+	// broadcast. This also catches an admin too old to know the command at all.
+	actual, err := c.GetProfileBlockEnabled()
+	if err != nil {
+		return fmt.Errorf("could not confirm the change took effect on the phone: %w", err)
+	}
+	if actual != enabled {
+		return fmt.Errorf("the phone did not apply the change — is Accountability Mode still set up?")
+	}
+	return nil
 }
 
 // GetProfileBlockEnabled reports whether new user profiles are currently blocked, read back
