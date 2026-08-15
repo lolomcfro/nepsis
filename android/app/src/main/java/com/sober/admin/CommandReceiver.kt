@@ -84,6 +84,7 @@ class CommandReceiver : BroadcastReceiver() {
                 }.start()
             }
             "com.sober.EXPORT_CONTACTS" -> {
+                policyManager.ensureContactsPermissions()
                 val result = goAsync()
                 Thread {
                     val outFile = File(context.cacheDir, "sober_contacts.vcf")
@@ -98,6 +99,7 @@ class CommandReceiver : BroadcastReceiver() {
                 }.start()
             }
             "com.sober.IMPORT_CONTACTS" -> {
+                policyManager.ensureContactsPermissions()
                 val result = goAsync()
                 Thread {
                     val resultFile = File(context.cacheDir, "sober_import_result.json")

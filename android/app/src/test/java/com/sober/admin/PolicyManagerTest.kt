@@ -1,5 +1,6 @@
 package com.sober.admin
 
+import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -113,5 +114,19 @@ class PolicyManagerTest {
         whenever(restrictions.getBoolean(UserManager.DISALLOW_INSTALL_APPS, false)).thenReturn(false)
         whenever(dpm.getUserRestrictions(admin)).thenReturn(restrictions)
         assert(!policyManager.isInstallsBlocked())
+    }
+
+    @Test
+    fun `ensureContactsPermissions grants both contacts permissions to itself`() {
+        whenever(context.packageName).thenReturn("com.sober.admin")
+        policyManager.ensureContactsPermissions()
+        for (permission in listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)) {
+            verify(dpm).setPermissionGrantState(
+                eq(admin),
+                eq("com.sober.admin"),
+                eq(permission),
+                eq(DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED),
+            )
+        }
     }
 }

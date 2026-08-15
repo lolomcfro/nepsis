@@ -1,5 +1,6 @@
 package com.sober.admin
 
+import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -67,6 +68,37 @@ class PolicyManager(
     fun applyRestrictions() {
         dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         blockInstalls()
+    }
+
+    /**
+     * Grant SoberAdmin the contacts permissions its backup and restore need.
+     *
+     * READ_CONTACTS and WRITE_CONTACTS are runtime permissions, and this app has no way to
+     * prompt for them — it ships with no launcher activity at all. Declaring them in the
+     * manifest is not enough on API 23+, so whether the contacts backup works at all depends
+     * on something granting them out of band.
+     *
+     * A Device Owner can grant itself a permission it has declared, so do that rather than
+     * depend on Android's provisioning-time default grants, which vary by build and which
+     * GrapheneOS's Contact Scopes sits on top of. Idempotent, so calling it before every
+     * contacts operation also repairs phones provisioned by an older build of this app.
+     */
+    fun ensureContactsPermissions() {
+        val permissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+        for (permission in permissions) {
+            try {
+                dpm.setPermissionGrantState(
+                    admin,
+                    context.packageName,
+                    permission,
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+                )
+            } catch (e: Exception) {
+                // SecurityException if we are not actually Device Owner. Nothing useful to do
+                // here — let the contacts operation fail with its own, clearer message.
+                Log.e("SoberPolicy", "granting $permission failed: $e")
+            }
+        }
     }
 
     /**
