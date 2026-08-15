@@ -61,7 +61,9 @@ On a phone that was left at the default, this changes nothing.
 
 Android 9 is old enough to have Private DNS but too old for Nepsis to clear it automatically.
 
-If a Private DNS provider is configured on an Android 9 phone, the filter never sees any lookups and blocks nothing at all — with no warning that this is happening. Check Settings → Network & internet → Private DNS and set it to _Automatic_ yourself before relying on the filter.
+If a Private DNS provider is configured on an Android 9 phone, the filter never sees any lookups and blocks nothing at all, even though it shows as on.
+
+Nepsis detects this and shows a warning in the **Apps** tab under the Distraction Filter. If you see it, open Settings → Network & internet → Private DNS on the phone and choose _Automatic_. The filter starts working straight away.
 
 ## Removing it
 

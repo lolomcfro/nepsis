@@ -50,6 +50,10 @@ export function GetGoogleAccountCount() {
   return window['go']['main']['App']['GetGoogleAccountCount']();
 }
 
+export function GetPrivateDnsBypassing() {
+  return window['go']['main']['App']['GetPrivateDnsBypassing']();
+}
+
 export function GetInstallsBlocked() {
   return window['go']['main']['App']['GetInstallsBlocked']();
 }
