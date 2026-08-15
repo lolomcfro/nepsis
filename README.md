@@ -6,6 +6,89 @@ Nepsis is a desktop control panel for locking down an Android phone. It installs
 
 Full usage documentation is built into the app. After launching Nepsis, open the **Docs** tab in the sidebar for guides on setup, app management, contacts backup, and troubleshooting.
 
+## Screenshots
+
+<!-- Uncomment each line once the matching file exists in docs/images/ (see docs/images/README.md for how to capture them). -->
+<!-- ![Nepsis main window](docs/images/app-main.png) -->
+<!-- ![Downloading from the Releases page](docs/images/releases-page.png) -->
+<!-- ![Setup wizard with a phone connected](docs/images/setup-flow.png) -->
+
+_Screenshots coming soon — see [`docs/images/README.md`](docs/images/README.md)._
+
+## Download & install
+
+Grab the build for your operating system from the [latest release](../../releases/latest). No separate ADB install or Android tooling is needed — everything is bundled inside the app.
+
+> **Note:** Nepsis is not code-signed, so on first launch your OS will show a warning that it's from an unidentified developer. The steps below tell you how to get past it. This is expected and safe.
+
+### Windows
+
+1. Download `nepsis-windows-amd64-installer.exe` and run it.
+2. If Windows SmartScreen shows a blue "Windows protected your PC" box, click **More info → Run anyway**.
+3. Follow the installer. Nepsis is added to the Start Menu.
+
+If your phone isn't detected, you may need the manufacturer's USB driver (search "*&lt;your phone brand&gt;* USB driver" or "Google USB Driver").
+
+### macOS
+
+1. Download `nepsis-macos-universal.zip` and double-click to unzip.
+2. Drag **Nepsis.app** into your **Applications** folder.
+3. The first time you open it, **right-click Nepsis.app → Open**, then confirm in the dialog. (On recent macOS, if there's no "Open" button, go to **System Settings → Privacy & Security** and click **Open Anyway**.)
+4. If macOS says the app is "damaged and can't be opened," it's just the download quarantine. Open **Terminal** and run:
+   ```bash
+   xattr -cr /Applications/Nepsis.app
+   ```
+   Then open the app normally.
+
+Works on both Intel and Apple Silicon Macs (macOS 11+).
+
+### Linux
+
+The build is an x86-64 binary that uses your system's GTK/WebKit libraries.
+
+1. Download and extract `nepsis-linux-amd64.tar.gz`.
+2. Install the runtime libraries if you don't have them (Debian/Ubuntu shown):
+   ```bash
+   sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0
+   ```
+3. Make it executable and run:
+   ```bash
+   chmod +x nepsis
+   ./nepsis
+   ```
+
+If your phone connects but shows as unauthorized or with "no permissions," install the Android udev rules:
+
+```bash
+sudo apt install android-sdk-platform-tools-common
+```
+
+then unplug and replug the phone.
+
+### First run (all platforms)
+
+1. On the phone, enable **USB debugging** (Settings → About phone → tap *Build number* 7×, then Settings → Developer options → USB debugging).
+2. Plug the phone into the computer with a **data** USB cable and tap **Allow** on the "trust this computer" prompt.
+3. Open Nepsis — it detects the phone automatically and walks you through installing SoberAdmin. Open the in-app **Docs** tab for the full guide.
+
+The phone must be running **Android 8.0 (Oreo) or newer**.
+
+> **Before you start:** installing SoberAdmin as Device Owner requires a phone with **no Google accounts signed in**. On a phone that's already in use, Android often only allows this right after a **factory reset**. Nepsis can back up the phone's contacts first (and restore them afterward), but a factory reset erases everything else on the phone — photos, messages, app data — so make sure anything you want to keep is backed up independently first.
+
+## Removing Nepsis and restoring the phone
+
+Everything Nepsis does is reversible from the app — you do **not** need to factory-reset the phone to undo it. To return a phone to normal:
+
+1. Connect the phone to the computer and open Nepsis (same as setup: USB debugging on, tap **Allow** on the phone).
+2. In the **Setup** tab, click **Remove Accountability Mode**, type `RESET` to confirm, then click **Reset Everything**. This **un-hides every app**, **removes the app-install block**, **turns the Distraction Filter off**, and finally **removes SoberAdmin as Device Owner** — the phone is now unlocked. Everything but the last step needs Device Owner still in place, so if one of them fails the reset stops rather than continuing.
+3. If you backed up contacts during setup, Nepsis offers to restore them once the reset finishes.
+4. SoberAdmin is still installed as an ordinary app at this point. Uninstall it on the phone the normal way: **Settings → Apps → SoberAdmin → Uninstall** (this is only possible after step 2, because Device Owner apps can't be uninstalled).
+5. Sign back into your Google account(s) under **Settings → Accounts**.
+
+One setting is not restored: if you used the Distraction Filter, it set **Private DNS** to _Automatic_ and Android does not report what it was before, so it cannot be put back automatically. Once SoberAdmin is uninstalled you can set it again under **Settings → Network & internet → Private DNS**. If you never chose a provider yourself, _Automatic_ is the stock default and there is nothing to undo.
+
+Otherwise the phone is as it was — minus anything a factory reset removed, if one was needed to install in the first place (contacts restored in step 3 are the exception).
+
 ## Project structure
 
 ```
