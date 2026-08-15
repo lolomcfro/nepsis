@@ -126,7 +126,7 @@ export const runReset = (): Promise<void> => RunReset();
 export const importContactsFromBackup = (): Promise<void> =>
   ImportContactsFromBackup();
 export type ResetStepEvent = {
-  step: "unhide" | "device-owner";
+  step: "unhide" | "filter" | "device-owner";
   status: "running" | "done" | "error";
 };
 export const onResetStep = (cb: (e: ResetStepEvent) => void): (() => void) =>
