@@ -1,6 +1,8 @@
 # Distraction Filter
 
-The Distraction Filter blocks websites and in-app GIF pickers on the phone. It runs entirely on the device as a local VPN — no traffic leaves the phone, and nothing is sent to a server.
+The Distraction Filter blocks websites and in-app GIF pickers on the phone. It runs on the device itself as a local VPN. There is no Nepsis server, no account, and no record of your browsing kept anywhere.
+
+Lookups for blocked sites are refused on the phone and go no further. Every other lookup is forwarded to Cloudflare's public resolver at `1.1.1.1`, which the filter uses in place of whatever resolver the network would normally hand out.
 
 ## Turning it on
 
@@ -8,7 +10,7 @@ The Distraction Filter blocks websites and in-app GIF pickers on the phone. It r
 2. Find the **Distraction Filter** section
 3. Click **Turn On** next to _Block distracting sites_
 
-The phone shows a VPN key icon in its status bar while the filter is active. That is the filter itself, not a connection to anywhere.
+The phone shows a VPN key icon in its status bar while the filter is active. That is the filter itself, not a connection to a Nepsis service.
 
 ## Blocking a site
 
@@ -16,7 +18,9 @@ Type an address into the box and click **Add**. A full link works — `https://w
 
 Blocking a site also covers everything under it, so `reddit.com` blocks `www.reddit.com` and `old.reddit.com` too. Click **Unblock** to remove one.
 
-Changes apply immediately. You do not need to turn the filter off and on again.
+While the filter is on, changes apply immediately — you do not need to turn it off and on again.
+
+While the filter is off, sites you add are saved but nothing is blocked. They start being blocked when you turn the filter on.
 
 ## Always-blocked sites
 
@@ -34,6 +38,8 @@ This stops ordinary use — apps and browsers that resolve addresses the normal 
 - using a browser that performs its own encrypted DNS lookups
 - reaching a site by IP address, or through a proxy or mirror
 
+The last of those does not apply to Signal's GIF service. Its addresses are blocked directly as well as by name, so a cached or built-in address does not get through either.
+
 Treat it as removing temptation, not as an enforcement mechanism against someone determined to get past it.
 
 ## Private DNS is switched off
@@ -45,10 +51,20 @@ This is necessary. If Private DNS points at a specific provider, the phone's loo
 Two things to know:
 
 - If you had deliberately chosen a Private DNS provider, that choice is cleared.
-- Turning the filter back off does **not** restore it. Android does not report what the previous setting was, so it cannot be put back automatically. Set it again yourself in the phone's Settings → Network & internet → Private DNS.
+- Turning the filter back off does **not** restore it. Android does not report what the previous setting was, so it cannot be put back automatically.
+
+While Nepsis is set up on the phone, Private DNS is a managed setting. The phone's own Settings screen shows it as controlled by the admin app, and will generally not let you change it — so choosing a provider again means removing Nepsis first: **Setup** tab → **Remove Accountability Mode**, then set Private DNS under Settings → Network & internet → Private DNS.
 
 On a phone that was left at the default, this changes nothing.
 
+## Android 9
+
+Android 9 is old enough to have Private DNS but too old for Nepsis to clear it automatically.
+
+If a Private DNS provider is configured on an Android 9 phone, the filter never sees any lookups and blocks nothing at all — with no warning that this is happening. Check Settings → Network & internet → Private DNS and set it to _Automatic_ yourself before relying on the filter.
+
 ## Removing it
 
-Click **Turn Off**. The VPN is torn down and the phone returns to normal DNS immediately. Your list of blocked sites is kept, so turning the filter on again restores it.
+Click **Allow** next to _Block distracting sites_. The VPN is torn down and the phone goes back to resolving addresses normally. Your list of blocked sites is kept, so turning the filter on again restores it.
+
+Private DNS stays on _Automatic_ — see above.
