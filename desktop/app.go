@@ -268,6 +268,23 @@ func (a *App) GetGifBlockEnabled() (bool, error) {
 	return a.commands.GetGifBlockEnabled()
 }
 
+// SetProfileBlock enables or disables the restriction that stops new user profiles being
+// created on the phone. See adb.Commands.SetProfileBlock for why this is opt-in.
+func (a *App) SetProfileBlock(enabled bool) error {
+	if !a.connected {
+		return fmt.Errorf("no phone connected")
+	}
+	return a.commands.SetProfileBlock(enabled)
+}
+
+// GetProfileBlockEnabled reports whether new user profiles are currently blocked.
+func (a *App) GetProfileBlockEnabled() (bool, error) {
+	if !a.connected {
+		return false, fmt.Errorf("no phone connected")
+	}
+	return a.commands.GetProfileBlockEnabled()
+}
+
 // GetDeviceInfo returns the human-readable device model and Android OS version.
 func (a *App) GetDeviceInfo() map[string]interface{} {
 	model, androidVersion := "", ""

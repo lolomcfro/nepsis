@@ -6,6 +6,8 @@
     showApp,
     disableStore,
     enableStore,
+    setProfileBlock,
+    getProfileBlockEnabled,
     getInstallsBlocked,
     setGifBlock,
     getGifBlockEnabled,
@@ -32,6 +34,9 @@
   // Site filter — a single device-wide on/off, like install-blocking.
   let gifBlockEnabled = false;
   let gifActing = false;
+  // Profile blocking — opt-in, since it also stops guest and work profiles.
+  let profileBlockEnabled = false;
+  let profileActing = false;
   // The user's own blocked sites, stored on the phone, plus the always-on
   // built-ins the APK ships with (shown for clarity, not removable).
   let blockedDomains: string[] = [];
@@ -97,6 +102,10 @@
       try {
         gifBlockEnabled = await getGifBlockEnabled();
       } catch {}
+      // Likewise for profile blocking, added after the filter.
+      try {
+        profileBlockEnabled = await getProfileBlockEnabled();
+      } catch {}
       // Likewise for the block list — an admin predating it just shows nothing.
       try {
         [blockedDomains, builtinDomains] = await Promise.all([
@@ -141,6 +150,25 @@
       error = `Failed to show ${app.label}: ${e?.message ?? e}`;
     } finally {
       acting = new Set([...acting].filter((p) => p !== app.package));
+    }
+  }
+
+  async function toggleProfileBlock() {
+    if (profileActing) return;
+    profileActing = true;
+    error = "";
+    try {
+      await setProfileBlock(!profileBlockEnabled);
+      profileBlockEnabled = !profileBlockEnabled;
+    } catch (e: any) {
+      const verb = profileBlockEnabled ? "allow" : "block";
+      error = `Failed to ${verb} new user profiles: ${e?.message ?? e}`;
+      // Re-read the real device state on failure.
+      try {
+        profileBlockEnabled = await getProfileBlockEnabled();
+      } catch {}
+    } finally {
+      profileActing = false;
     }
   }
 
@@ -344,6 +372,44 @@
         {/each}
       </ul>
     {/if}
+
+    <div class="section-header">User Profiles</div>
+    <p class="section-note">
+      A second user profile on the phone starts fresh: hidden apps come back,
+      installs are allowed again, and the site filter does not apply there.
+      Blocking new profiles closes that route. Leave it off if you use a guest
+      or work profile — existing profiles are not affected either way.
+    </p>
+    <ul class="app-list">
+      <li class="app-row" class:hidden-app={profileBlockEnabled}>
+        <div class="app-icon-placeholder">U</div>
+        <span class="app-name">Block new user profiles</span>
+        <span
+          class="badge"
+          class:badge-visible={!profileBlockEnabled}
+          class:badge-hidden={profileBlockEnabled}
+        >
+          {profileBlockEnabled ? "Profiles Blocked" : "Profiles Allowed"}
+        </span>
+        {#if profileBlockEnabled}
+          <button
+            class="btn-show"
+            disabled={profileActing}
+            on:click={toggleProfileBlock}
+          >
+            {profileActing ? "…" : "Allow"}
+          </button>
+        {:else}
+          <button
+            class="btn-hide"
+            disabled={profileActing}
+            on:click={toggleProfileBlock}
+          >
+            {profileActing ? "…" : "Block"}
+          </button>
+        {/if}
+      </li>
+    </ul>
 
     <div class="section-header">Distraction Filter</div>
     <p class="section-note">

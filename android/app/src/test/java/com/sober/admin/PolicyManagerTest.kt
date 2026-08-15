@@ -11,6 +11,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.junit.MockitoJUnitRunner
 import org.mockito.kotlin.eq
@@ -114,6 +115,34 @@ class PolicyManagerTest {
         whenever(restrictions.getBoolean(UserManager.DISALLOW_INSTALL_APPS, false)).thenReturn(false)
         whenever(dpm.getUserRestrictions(admin)).thenReturn(restrictions)
         assert(!policyManager.isInstallsBlocked())
+    }
+
+    @Test
+    fun `blockUserCreation calls addUserRestriction with DISALLOW_ADD_USER`() {
+        policyManager.blockUserCreation()
+        verify(dpm).addUserRestriction(eq(admin), eq(UserManager.DISALLOW_ADD_USER))
+    }
+
+    @Test
+    fun `allowUserCreation calls clearUserRestriction with DISALLOW_ADD_USER`() {
+        policyManager.allowUserCreation()
+        verify(dpm).clearUserRestriction(eq(admin), eq(UserManager.DISALLOW_ADD_USER))
+    }
+
+    @Test
+    fun `isUserCreationBlocked reflects the DISALLOW_ADD_USER restriction`() {
+        val restrictions: Bundle = mock()
+        whenever(restrictions.getBoolean(UserManager.DISALLOW_ADD_USER, false)).thenReturn(true)
+        whenever(dpm.getUserRestrictions(admin)).thenReturn(restrictions)
+        assert(policyManager.isUserCreationBlocked())
+    }
+
+    // applyRestrictions must not start blocking profiles — it is opt-in, and setup calls
+    // applyRestrictions on every install.
+    @Test
+    fun `applyRestrictions does not block user creation`() {
+        policyManager.applyRestrictions()
+        verify(dpm, never()).addUserRestriction(eq(admin), eq(UserManager.DISALLOW_ADD_USER))
     }
 
     @Test

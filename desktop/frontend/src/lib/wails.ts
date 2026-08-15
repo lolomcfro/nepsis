@@ -10,6 +10,8 @@ import {
   GetInstallsBlocked,
   SetGifBlock,
   GetGifBlockEnabled,
+  SetProfileBlock,
+  GetProfileBlockEnabled,
   AddBlockedDomain,
   RemoveBlockedDomain,
   GetBlockedDomains,
@@ -71,6 +73,10 @@ export const getInstallsBlocked = (): Promise<boolean> => GetInstallsBlocked();
 export const setGifBlock = (enabled: boolean): Promise<void> =>
   SetGifBlock(enabled);
 export const getGifBlockEnabled = (): Promise<boolean> => GetGifBlockEnabled();
+export const setProfileBlock = (enabled: boolean): Promise<void> =>
+  SetProfileBlock(enabled);
+export const getProfileBlockEnabled = (): Promise<boolean> =>
+  GetProfileBlockEnabled();
 
 // Takes whatever the user typed (a domain or a pasted URL) and resolves with the
 // normalized host that was actually stored, or rejects with a message to show.

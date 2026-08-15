@@ -190,6 +190,38 @@ func (c *Commands) GetGifBlockEnabled() (bool, error) {
 	return m[1] == "true", nil
 }
 
+// SetProfileBlock toggles the DISALLOW_ADD_USER restriction, which stops new user profiles
+// being created on the phone. A second profile is a way around every other control here —
+// hidden apps, blocked installs, and the DNS filter are all per-user — so this closes that
+// route. Off by default: it also blocks guest and work profiles, which is the user's call.
+func (c *Commands) SetProfileBlock(enabled bool) error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.SET_PROFILE_BLOCK",
+		"--ez", "enabled", strconv.FormatBool(enabled),
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	return err
+}
+
+// GetProfileBlockEnabled reports whether new user profiles are currently blocked, read back
+// from the ordered broadcast's result data (same pattern as GetInstallsBlocked).
+func (c *Commands) GetProfileBlockEnabled() (bool, error) {
+	out, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.GET_PROFILE_BLOCK",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	if err != nil {
+		return false, err
+	}
+	m := installsBlockedResultRe.FindStringSubmatch(out)
+	if m == nil {
+		return false, fmt.Errorf("GET_PROFILE_BLOCK: no result data in broadcast output: %s", out)
+	}
+	return m[1] == "true", nil
+}
+
 // NormalizeDomain reduces whatever the user typed into the bare host the on-device filter
 // matches on. People paste links, not domains, so a full URL, a "www." prefix, stray
 // whitespace, or mixed case all have to survive; anything that would over-block or that

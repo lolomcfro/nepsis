@@ -71,6 +71,29 @@ class PolicyManager(
     }
 
     /**
+     * Stop new user profiles being created on the phone.
+     *
+     * A second profile walks around everything else here. Hidden apps, blocked installs, and
+     * the DNS filter are all per-user, so anything shut off in the owner profile is simply
+     * available again in a fresh one, and creating one takes a few taps.
+     *
+     * Deliberately not part of applyRestrictions: it also blocks legitimate uses — a guest
+     * profile, keeping work separate — so it is offered as a toggle and left off by default
+     * rather than imposed with the rest of the setup.
+     */
+    fun blockUserCreation() {
+        dpm.addUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
+    }
+
+    fun allowUserCreation() {
+        dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
+    }
+
+    fun isUserCreationBlocked(): Boolean {
+        return dpm.getUserRestrictions(admin).getBoolean(UserManager.DISALLOW_ADD_USER, false)
+    }
+
+    /**
      * Grant SoberAdmin the contacts permissions its backup and restore need.
      *
      * READ_CONTACTS and WRITE_CONTACTS are runtime permissions, and this app has no way to

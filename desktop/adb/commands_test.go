@@ -789,6 +789,55 @@ func TestClearDeviceOwner(t *testing.T) {
 	})
 }
 
+func TestSetProfileBlock(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		fake := &fakeRunner{}
+		if err := adb.NewCommands(fake).SetProfileBlock(enabled); err != nil {
+			t.Fatalf("SetProfileBlock(%v) error: %v", enabled, err)
+		}
+		call := strings.Join(fake.calls[0], " ")
+		if !strings.Contains(call, "com.sober.SET_PROFILE_BLOCK") {
+			t.Errorf("expected SET_PROFILE_BLOCK broadcast, got: %s", call)
+		}
+		if !strings.Contains(call, fmt.Sprintf("enabled %v", enabled)) {
+			t.Errorf("expected enabled=%v in broadcast, got: %s", enabled, call)
+		}
+	}
+}
+
+func TestGetProfileBlockEnabled(t *testing.T) {
+	t.Run("blocked", func(t *testing.T) {
+		fake := &fakeRunner{output: `Broadcast completed: result=0, data="true"`}
+		blocked, err := adb.NewCommands(fake).GetProfileBlockEnabled()
+		if err != nil {
+			t.Fatalf("GetProfileBlockEnabled error: %v", err)
+		}
+		if !blocked {
+			t.Error("expected blocked=true, got false")
+		}
+	})
+
+	t.Run("allowed", func(t *testing.T) {
+		fake := &fakeRunner{output: `Broadcast completed: result=0, data="false"`}
+		blocked, err := adb.NewCommands(fake).GetProfileBlockEnabled()
+		if err != nil {
+			t.Fatalf("GetProfileBlockEnabled error: %v", err)
+		}
+		if blocked {
+			t.Error("expected blocked=false, got true")
+		}
+	})
+
+	// An admin predating this command answers nothing; the caller must see an error
+	// rather than a silent "profiles are allowed".
+	t.Run("no result data", func(t *testing.T) {
+		fake := &fakeRunner{output: "Broadcast completed: result=0"}
+		if _, err := adb.NewCommands(fake).GetProfileBlockEnabled(); err == nil {
+			t.Fatal("expected error when broadcast returns no result data")
+		}
+	})
+}
+
 func TestGetKnownStoreList(t *testing.T) {
 	stores := adb.GetKnownStoreList()
 	if len(stores) == 0 {
