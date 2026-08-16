@@ -1,0 +1,121 @@
+name: Admin version
+
+# Owns the admin APK's version, so nobody has to remember three coupled edits.
+#
+# Any change to the admin's source needs versionCode bumped, BundledAdminVersion
+# bumped to match, and desktop/assets/sober-admin.apk rebuilt — miss one and the
+# desktop either never pushes the new admin to phones or tries forever. Doing it in
+# a PR also races every other open PR for the same number. Doing it here, after the
+# merge, means one writer and no coordination.
+#
+# versionName is deliberately left alone. It is the human-facing label and nothing
+# reads it programmatically, so guessing the next one is worse than leaving it.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/app/src/**'
+      - 'android/app/build.gradle'
+      - 'android/app/proguard-rules.pro'
+
+# One bump at a time. Two merges landing together would otherwise both read the same
+# versionCode and the second push would be rejected as non-fast-forward.
+concurrency:
+  group: admin-version
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      # Must be the same key every build — see the comment in ci.yml. Required here:
+      # this job commits the APK that ships to users, so an unsigned-by-the-real-key
+      # build would be worse than not bumping at all.
+      - name: Restore the admin signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::ANDROID_DEBUG_KEYSTORE_B64 is not set. Refusing to commit an APK signed with a key that cannot update installed phones."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+
+      - name: Bump versionCode and BundledAdminVersion
+        id: bump
+        run: |
+          set -euo pipefail
+          current=$(grep -oP 'versionCode\s+\K\d+' android/app/build.gradle)
+          embed=$(grep -oP 'BundledAdminVersion\s*=\s*\K\d+' desktop/embed.go)
+          if [ "$current" != "$embed" ]; then
+            echo "::error::versionCode ($current) and BundledAdminVersion ($embed) already disagree. Fix them in one commit before this can bump safely."
+            exit 1
+          fi
+          next=$((current + 1))
+          sed -i -E "s/(versionCode\s+)$current\b/\1$next/" android/app/build.gradle
+          sed -i -E "s/(BundledAdminVersion\s*=\s*)$current\b/\1$next/" desktop/embed.go
+
+          # Confirm both edits actually applied. A silently unmatched sed would ship a
+          # rebuilt APK under the old number, which is the bug this workflow prevents.
+          new_gradle=$(grep -oP 'versionCode\s+\K\d+' android/app/build.gradle)
+          new_embed=$(grep -oP 'BundledAdminVersion\s*=\s*\K\d+' desktop/embed.go)
+          if [ "$new_gradle" != "$next" ] || [ "$new_embed" != "$next" ]; then
+            echo "::error::Bump did not apply cleanly (gradle=$new_gradle embed=$new_embed, wanted $next)."
+            exit 1
+          fi
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "Bumped $current -> $next"
+
+      - name: Build the admin APK
+        working-directory: android
+        run: ./gradlew assembleRelease
+
+      - name: Embed the rebuilt APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk desktop/assets/sober-admin.apk
+
+      # The whole point is that the embedded binary carries the number the desktop
+      # compares against, so read it back out of the APK rather than trusting gradle.
+      - name: Verify the embedded APK reports the new versionCode
+        run: |
+          set -euo pipefail
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)
+          got=$("$aapt" dump badging desktop/assets/sober-admin.apk | grep -oP "versionCode='\K\d+")
+          if [ "$got" != "${{ steps.bump.outputs.next }}" ]; then
+            echo "::error::Embedded APK reports versionCode $got, expected ${{ steps.bump.outputs.next }}."
+            exit 1
+          fi
+          echo "Embedded APK reports versionCode $got."
+
+      - name: Commit the bump
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "Nothing changed — leaving main alone."
+            exit 0
+          fi
+          git config user.name  'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add android/app/build.gradle desktop/embed.go desktop/assets/sober-admin.apk
+          git commit -m "chore(admin): bump versionCode to ${{ steps.bump.outputs.next }}
+
+          The admin's source changed in ${{ github.sha }}, so phones need the new APK.
+          versionCode, BundledAdminVersion and the embedded APK are updated together —
+          the desktop compares the installed versionCode against BundledAdminVersion to
+          decide whether to push an update, and the APK has to carry the same number."
+          # Pushed with GITHUB_TOKEN, which by design does not trigger workflows — so
+          # this commit cannot set the job off again even though it edits build.gradle.
+          git push origin HEAD:main
