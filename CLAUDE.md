@@ -45,15 +45,29 @@ cd desktop && go test ./...
 go test ./adb -run TestName       # single Go test
 ```
 
-CI (on PRs) also enforces formatting and blocks on it: `ktlintCheck` (Kotlin), `gofmt -l` (Go), `npx prettier --check .` (frontend). Run these before pushing.
+CI (on PRs) also enforces formatting and blocks on it: `ktlintCheck` (Kotlin), `gofmt -l` (Go), `npx prettier --check .` (frontend). Run these before pushing. It additionally checks the admin version — see below.
 
-## Versioning the embedded APK
+Testing `PolicyManager` against `DevicePolicyManager`: use plain JUnit with a Mockito-mocked DPM, not Robolectric. Robolectric 4.11 neither shadows `addUserRestriction` nor tolerates the framework class being mocked under its classloader, and fails with a bare `NoSuchMethodError` either way. Robolectric is still right for reading real framework state — see `PolicyManagerPrivateDnsTest` driving `Settings.Global` under `@Config(sdk = [28])`.
 
-When you change `versionCode` in `android/app/build.gradle` and re-embed the APK, bump `BundledAdminVersion` in `desktop/embed.go` to match. On connect, the desktop auto-updates the on-phone admin if its installed versionCode is lower.
+## Versioning the embedded APK — do not do this by hand
+
+On connect, the desktop auto-updates the on-phone admin if the installed versionCode is lower than `BundledAdminVersion` in `desktop/embed.go`. Three things therefore have to agree: `versionCode` in `android/app/build.gradle`, `BundledAdminVersion`, and the embedded `desktop/assets/sober-admin.apk` itself.
+
+**`.github/workflows/admin-version.yml` owns all three.** When a merge to `main` touches `android/app/src/**` or `build.gradle`, it bumps both numbers, rebuilds the APK, verifies the built APK really reports the new versionCode, and commits back to `main`.
+
+So in a PR: change the Android code and leave the versions alone. CI **fails** any PR that edits `versionCode` or `BundledAdminVersion` — a bump in a PR lands on top of the automated one and skips a number, and it races every other open PR for the same value. It also fails if the two numbers ever disagree.
+
+`versionName` is not automated. It is a human label; set it deliberately or not at all.
 
 ## Signing
 
-Release builds are signed with the Android debug keystore on purpose: `debuggable true` enables `adb run-as`, which the contacts backup depends on. The keystore auto-creates on first build; if missing, see README for the `keytool` command.
+Release builds are signed with the Android debug keystore on purpose: `debuggable true` enables `adb run-as`, which the contacts backup depends on.
+
+**The key must be the same one every time.** The desktop updates the admin with `adb install -r`, and Android refuses a reinstall signed by a different key. Because SoberAdmin is Device Owner it cannot be uninstalled to recover, so a key change strands the phone until a factory reset.
+
+CI and releases restore one shared key from the `ANDROID_DEBUG_KEYSTORE_B64` repo secret (base64 of `~/.android/debug.keystore`). `release.yml` and `admin-version.yml` refuse to run without it; PR CI falls back to a throwaway key with a warning, since fork PRs cannot read secrets and that APK is only a build check.
+
+Locally the keystore auto-creates on first build if absent — which means **a locally generated key will not match the shared one**, and an APK you build cannot update a phone running a CI-built admin. If you hit `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, that is why; use the same keystore the secret holds.
 
 ## Docs
 
