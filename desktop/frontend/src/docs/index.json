@@ -24,11 +24,6 @@
           "id": "accounts",
           "title": "Google Accounts",
           "file": "setup-guide/accounts.md"
-        },
-        {
-          "id": "backup",
-          "title": "Contacts Backup",
-          "file": "setup-guide/backup.md"
         }
       ]
     },

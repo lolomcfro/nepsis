@@ -50,12 +50,6 @@ func TestReturnChannelNeverUsesRunAs(t *testing.T) {
 			wantFile: exchangeDir + "/sober_blocked_domains.json",
 			invoke:   func(c *adb.Commands) error { _, err := c.GetBlockedDomains(); return err },
 		},
-		{
-			name:     "ExportContacts",
-			payload:  "BEGIN:VCARD\nEND:VCARD",
-			wantFile: exchangeDir + "/sober_contacts.vcf",
-			invoke:   func(c *adb.Commands) error { _, err := c.ExportContacts(); return err },
-		},
 	}
 
 	for _, tc := range cases {
@@ -85,45 +79,5 @@ func TestReturnChannelNeverUsesRunAs(t *testing.T) {
 				t.Errorf("%s never read %s; calls: %v", tc.name, tc.wantFile, r.calls)
 			}
 		})
-	}
-}
-
-// ImportContacts pushes the VCF into the same directory it later reads its result from.
-// Kept separate from the table above because it is the one command that writes to the phone.
-func TestImportContactsUsesExchangeDir(t *testing.T) {
-	const exchangeDir = "/sdcard/Android/data/com.sober.admin/files"
-
-	r := &recordingRunner{responses: map[string]string{
-		"list-owners": "com.sober.admin/.AdminReceiver",
-		"push":        "",
-		"broadcast":   "",
-		"cat":         `{"success":true,"count":3}`,
-		"rm":          "",
-	}}
-	if err := adb.NewCommands(r).ImportContacts("/tmp/contacts.vcf"); err != nil {
-		t.Fatalf("ImportContacts: %v", err)
-	}
-
-	wantPush := exchangeDir + "/sober_contacts_restore.vcf"
-	wantResult := exchangeDir + "/sober_import_result.json"
-	sawPush, sawResult := false, false
-	for _, call := range r.calls {
-		for _, arg := range call {
-			if arg == "run-as" {
-				t.Fatalf("ImportContacts issued run-as: %v", call)
-			}
-			if arg == wantPush {
-				sawPush = true
-			}
-			if arg == wantResult {
-				sawResult = true
-			}
-		}
-	}
-	if !sawPush {
-		t.Errorf("never pushed to %s; calls: %v", wantPush, r.calls)
-	}
-	if !sawResult {
-		t.Errorf("never read %s; calls: %v", wantResult, r.calls)
 	}
 }

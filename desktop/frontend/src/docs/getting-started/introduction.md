@@ -7,7 +7,6 @@ Nepsis is a desktop tool that helps you set up and manage accountability mode on
 - Guides you through removing Google accounts and installing SoberAdmin as device owner
 - Lets you hide or remove apps from the device
 - Allows sideloading APK files
-- Backs up and restores contacts during setup
 
 ## Requirements
 

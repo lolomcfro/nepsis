@@ -418,67 +418,10 @@ func (a *App) OpenAccountSettings() error {
 	return a.commands.OpenAccountSettings()
 }
 
-// ExportContactsToDesktop exports contacts from the phone and saves them locally.
-// Returns the saved file path. Saves the path to config for later restore.
-func (a *App) ExportContactsToDesktop() (string, error) {
-	if !a.connected {
-		return "", fmt.Errorf("no phone connected")
-	}
-	vcf, err := a.commands.ExportContacts()
-	if err != nil {
-		return "", err
-	}
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", fmt.Errorf("get config dir: %w", err)
-	}
-	soberDir := filepath.Join(dir, "sober")
-	if err := os.MkdirAll(soberDir, 0700); err != nil {
-		return "", fmt.Errorf("create config dir: %w", err)
-	}
-	timestamp := time.Now().Format("20060102-150405")
-	path := filepath.Join(soberDir, fmt.Sprintf("contacts-backup-%s.vcf", timestamp))
-	if err := os.WriteFile(path, []byte(vcf), 0600); err != nil {
-		return "", fmt.Errorf("write contacts backup: %w", err)
-	}
-	// Save path even when vcf is empty (no contacts) — the backup file exists and
-	// ImportContactsFromBackup will correctly import zero contacts in that case.
-	cfg, _ := config.Load()
-	cfg.ContactsBackupPath = path
-	_ = config.Save(cfg)
-	return path, nil
-}
-
-// GetContactsBackupInfo returns info about the saved backup, or nil if none exists.
-// Note: config.Load() never returns a non-nil error; it always falls back to defaults.
-func (a *App) GetContactsBackupInfo() map[string]interface{} {
-	cfg, _ := config.Load()
-	if cfg.ContactsBackupPath == "" {
-		return nil
-	}
-	if _, err := os.Stat(cfg.ContactsBackupPath); err != nil {
-		return nil
-	}
-	base := filepath.Base(cfg.ContactsBackupPath)
-	dateStr := ""
-	const prefix = "contacts-backup-"
-	const tsLen = len("20060102-150405")
-	if len(base) >= len(prefix)+tsLen {
-		ts := base[len(prefix) : len(prefix)+tsLen]
-		if t, err := time.Parse("20060102-150405", ts); err == nil {
-			dateStr = t.Format("January 2, 2006 at 3:04 PM")
-		}
-	}
-	return map[string]interface{}{
-		"path": cfg.ContactsBackupPath,
-		"date": dateStr,
-	}
-}
-
 // RunReset shows all hidden apps, lifts the install restriction, turns the site filter off,
 // and removes Device Owner — in that order, because every undo except the last one needs
 // Device Owner still to be in place.
-// Must be called before the phone is disconnected. Contacts restore is separate.
+// Must be called before the phone is disconnected.
 func (a *App) RunReset() error {
 	if !a.connected {
 		return fmt.Errorf("no phone connected")
@@ -551,19 +494,4 @@ func (a *App) RunReset() error {
 	}
 	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "device-owner", "status": "done"})
 	return nil
-}
-
-// ImportContactsFromBackup restores contacts from the saved backup file.
-func (a *App) ImportContactsFromBackup() error {
-	if !a.connected {
-		return fmt.Errorf("no phone connected")
-	}
-	cfg, err := config.Load()
-	if err != nil || cfg.ContactsBackupPath == "" {
-		return fmt.Errorf("no contacts backup found")
-	}
-	if _, err := os.Stat(cfg.ContactsBackupPath); err != nil {
-		return fmt.Errorf("contacts backup file not found: %s", cfg.ContactsBackupPath)
-	}
-	return a.commands.ImportContacts(cfg.ContactsBackupPath)
 }

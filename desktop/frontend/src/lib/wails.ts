@@ -24,11 +24,8 @@ import {
   GetDeviceInfo,
   GetGoogleAccountCount,
   OpenAccountSettings,
-  ExportContactsToDesktop,
-  GetContactsBackupInfo,
   RunInstall,
   RunReset,
-  ImportContactsFromBackup,
 } from "../../wailsjs/go/main/App";
 // @ts-ignore
 import { EventsOn } from "../../wailsjs/runtime/runtime";
@@ -43,11 +40,6 @@ export interface App {
 export interface ConnectionStatus {
   connected: boolean;
   serial: string;
-}
-
-export interface ContactsBackupInfo {
-  path: string;
-  date: string;
 }
 
 export interface DeviceInfo {
@@ -120,16 +112,10 @@ export const getKnownStores = (): Promise<string[]> => GetKnownStores();
 export const getGoogleAccountCount = (): Promise<number> =>
   GetGoogleAccountCount();
 export const openAccountSettings = (): Promise<void> => OpenAccountSettings();
-export const exportContactsToDesktop = (): Promise<string> =>
-  ExportContactsToDesktop();
-export const getContactsBackupInfo = (): Promise<ContactsBackupInfo | null> =>
-  GetContactsBackupInfo();
 export const runInstall = (): Promise<void> => RunInstall();
 
 // Reset
 export const runReset = (): Promise<void> => RunReset();
-export const importContactsFromBackup = (): Promise<void> =>
-  ImportContactsFromBackup();
 export type ResetStepEvent = {
   step: "unhide" | "filter" | "device-owner";
   status: "running" | "done" | "error";

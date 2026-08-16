@@ -17,7 +17,7 @@ The reset works through four things, in this order:
 
 The order matters, and it is why the reset can stop partway with an error rather than carrying on. Everything above the last step can only be undone while SoberAdmin is still Device Owner, so if one of them fails, Nepsis stops instead of removing the one thing that could still fix it.
 
-If you backed up contacts during setup, Nepsis offers to restore them once the reset finishes — you do not need to do it beforehand.
+Nepsis does not store a copy of anything from your phone, so there is nothing for it to put back. Contacts and other data synced to a cloud account return when you sign back in.
 
 ## Finishing up on the phone
 
@@ -35,4 +35,4 @@ Once SoberAdmin is uninstalled the setting is yours to change again, under **Set
 
 ## A note on "exactly how it was"
 
-If the phone needed a **factory reset** to install SoberAdmin in the first place, the reset above cannot bring back data that the factory reset erased. Contacts backed up by Nepsis are restored in step 2; photos, messages, and app data from before the reset are only recoverable from your own separate backup.
+If the phone needed a **factory reset** to install SoberAdmin in the first place, the reset above cannot bring back data that the factory reset erased. Anything synced to a cloud account returns when you sign in again; photos, messages, and app data that were only ever on the phone are recoverable only from your own backup.

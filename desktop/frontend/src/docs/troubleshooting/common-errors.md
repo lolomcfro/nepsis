@@ -13,7 +13,7 @@ The app cannot detect a device. Check:
 - Make sure all Google accounts have been removed from the device
 - Try unplugging and replugging the USB cable
 - Restart the device and try again
-- If it still fails, the phone likely needs a **factory reset** — Android often only allows device owner installation on a freshly reset phone with no accounts. Back up contacts with Nepsis first, then reset the phone and install SoberAdmin before adding any Google account. See **Google Accounts** for details.
+- If it still fails, the phone likely needs a **factory reset** — Android often only allows device owner installation on a freshly reset phone with no accounts. Make sure your contacts and other data are synced to a cloud account first, then reset the phone and install SoberAdmin before adding any Google account back. See **Google Accounts** for details.
 
 ## "Failed to hide / show app"
 

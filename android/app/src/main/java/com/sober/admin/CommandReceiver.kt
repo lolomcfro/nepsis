@@ -111,39 +111,6 @@ class CommandReceiver : BroadcastReceiver() {
                     }
                 }.start()
             }
-            "com.sober.EXPORT_CONTACTS" -> {
-                val result = goAsync()
-                Thread {
-                    val outFile = exchangeFile(context, "sober_contacts.vcf")
-                    try {
-                        val manager = ContactsManager(context)
-                        manager.exportToVcf(outFile)
-                    } catch (e: Exception) {
-                        outFile.writeText("""{"error":${escapeJson(e.toString())}}""")
-                    } finally {
-                        result.finish()
-                    }
-                }.start()
-            }
-            "com.sober.IMPORT_CONTACTS" -> {
-                val result = goAsync()
-                Thread {
-                    val resultFile = exchangeFile(context, "sober_import_result.json")
-                    try {
-                        // Pushed here by the desktop before it sent this broadcast.
-                        val vcfFile = exchangeFile(context, "sober_contacts_restore.vcf")
-                        if (!vcfFile.exists()) throw Exception("source file not found: ${vcfFile.absolutePath}")
-                        val manager = ContactsManager(context)
-                        val count = manager.importFromVcf(vcfFile)
-                        vcfFile.delete()
-                        resultFile.writeText("""{"success":true,"count":$count}""")
-                    } catch (e: Exception) {
-                        resultFile.writeText("""{"error":${escapeJson(e.toString())}}""")
-                    } finally {
-                        result.finish()
-                    }
-                }.start()
-            }
             "com.sober.CLEAR_DEVICE_OWNER" -> {
                 // goAsync() is required — without it the process is eligible for reclamation
                 // before clearDeviceOwnerApp() executes on Android 8+ (API 26, this app's minSdk).
