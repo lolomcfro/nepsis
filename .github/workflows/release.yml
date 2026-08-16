@@ -16,15 +16,20 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Create debug keystore
+      # Unlike CI, a release must never fall back to a throwaway key. An APK signed
+      # with a different key cannot be installed over an existing SoberAdmin, and
+      # since it is Device Owner the phone cannot uninstall to recover — publishing
+      # one would strand every phone already running Nepsis until a factory reset.
+      - name: Restore the admin signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::ANDROID_DEBUG_KEYSTORE_B64 is not set. Refusing to publish a release signed with a key that cannot update installed phones."
+            exit 1
+          fi
           mkdir -p ~/.android
-          keytool -genkey -v \
-            -keystore ~/.android/debug.keystore \
-            -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass android -keypass android \
-            -dname "CN=Android Debug,O=Android,C=US"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
       - name: Build release APK
         working-directory: android
         run: ./gradlew assembleRelease
