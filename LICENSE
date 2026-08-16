@@ -1,0 +1,31 @@
+Nepsis and SoberAdmin
+Copyright (c) 2026 Logan Maples. All rights reserved.
+
+This software, including its source code, build scripts, documentation, and
+associated assets (the "Software"), is proprietary and confidential.
+
+No license, express or implied, by estoppel or otherwise, is granted to any
+person to use, copy, modify, merge, publish, distribute, sublicense, create
+derivative works from, or sell copies of the Software, except under a separate
+written agreement signed by the copyright holder.
+
+Unauthorized copying, distribution, or disclosure of the Software, in whole or
+in part, by any means, is prohibited.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
+This license covers the Nepsis source repository only. It is not the agreement
+that governs use of a distributed copy of the application by an end user; that
+is a separate end-user license agreement.
+
+The Software redistributes third-party components that are licensed separately
+and are NOT covered by this license. Their licenses grant you rights that this
+license does not, and impose conditions that must be honored on redistribution.
+See the NOTICE file.
