@@ -159,6 +159,19 @@ func (c *Commands) ApplyRestrictions() error {
 	return err
 }
 
+// ClearRestrictions broadcasts CLEAR_RESTRICTIONS to lift both restrictions ApplyRestrictions
+// puts on. AllowInstalls clears only DISALLOW_INSTALL_APPS — it backs the Apps tab's store
+// toggle, where dropping DISALLOW_INSTALL_UNKNOWN_SOURCES too would be wrong — so the reset
+// needs this fuller undo instead, and needs it while Device Owner is still in place.
+func (c *Commands) ClearRestrictions() error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.CLEAR_RESTRICTIONS",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	return err
+}
+
 // SetGifBlock toggles the on-device DNS-sinkhole VPN filter that blocks GIF-provider
 // hosts (giphy/tenor). When enabled, SoberAdmin pins itself as an always-on VPN; when
 // disabled, the pin is cleared and the tun torn down. See SET_GIF_BLOCK in CommandReceiver.
@@ -186,6 +199,33 @@ func (c *Commands) GetGifBlockEnabled() (bool, error) {
 	m := installsBlockedResultRe.FindStringSubmatch(out)
 	if m == nil {
 		return false, fmt.Errorf("GET_GIF_BLOCK: no result data in broadcast output: %s", out)
+	}
+	return m[1] == "true", nil
+}
+
+// GetPrivateDnsBypassing reports whether the phone has a Private DNS provider configured that
+// SoberAdmin cannot clear, which defeats the site filter completely and silently.
+//
+// Enabling the filter normally forces Private DNS to Automatic, but the Device Owner API for
+// that is Android 10+. Private DNS itself exists from Android 9, and the APK's minSdk is
+// Android 8, so an Android 9 phone can sit with a provider pinned while the filter believes it
+// is running: every lookup travels inside an encrypted session to that provider and never
+// reaches the sinkhole. Nothing on the phone can correct it, so the desktop asks and warns.
+//
+// False on every other version — below Android 9 there is no Private DNS, and from Android 10
+// enabling the filter has already cleared it.
+func (c *Commands) GetPrivateDnsBypassing() (bool, error) {
+	out, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.GET_PRIVATE_DNS_BYPASS",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	if err != nil {
+		return false, err
+	}
+	m := installsBlockedResultRe.FindStringSubmatch(out)
+	if m == nil {
+		return false, fmt.Errorf("GET_PRIVATE_DNS_BYPASS: no result data in broadcast output: %s", out)
 	}
 	return m[1] == "true", nil
 }

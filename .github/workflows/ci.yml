@@ -4,6 +4,46 @@ on:
   pull_request:
 
 jobs:
+  # Fast fail-first check: the desktop decides whether to push a new admin APK by
+  # comparing the phone's installed versionCode against BundledAdminVersion, so the
+  # two numbers have to agree or the app either never updates or updates forever.
+  admin-version:
+    runs-on: ubuntu-latest
+    steps:
+      # Full history: the hand-bump check below diffs against the PR's base commit,
+      # which a default depth-1 checkout would not have.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check versionCode matches BundledAdminVersion
+        run: |
+          gradle_vc=$(grep -oP 'versionCode\s+\K\d+' android/app/build.gradle)
+          embed_vc=$(grep -oP 'BundledAdminVersion\s*=\s*\K\d+' desktop/embed.go)
+          echo "build.gradle versionCode: ${gradle_vc:-<none>}"
+          echo "embed.go  BundledAdminVersion: ${embed_vc:-<none>}"
+          if [ -z "$gradle_vc" ] || [ -z "$embed_vc" ]; then
+            echo "::error::Could not read one of the versions — a pattern this check greps for has moved."
+            exit 1
+          fi
+          if [ "$gradle_vc" != "$embed_vc" ]; then
+            echo "::error::versionCode ($gradle_vc) and BundledAdminVersion ($embed_vc) disagree."
+            exit 1
+          fi
+
+      # The admin-version workflow bumps these on main after a merge, so a bump here
+      # would land on top of that one and skip a number. Changing them by hand also
+      # races any other PR doing the same, which is what this automation replaces.
+      - name: Check the version was not bumped by hand
+        run: |
+          # HEAD is the PR's merge commit, so diffing from the base commit yields the
+          # PR's own changes and not whatever else has landed on main meanwhile.
+          if git diff "${{ github.event.pull_request.base.sha }}" HEAD \
+               -- android/app/build.gradle desktop/embed.go \
+               | grep -qE '^[+-][^+-].*(versionCode|BundledAdminVersion)'; then
+            echo "::error::This PR changes versionCode or BundledAdminVersion. Leave them alone — the admin-version workflow bumps both on main once this merges, and rebuilds the embedded APK to match."
+            exit 1
+          fi
+
   android:
     runs-on: ubuntu-latest
     steps:
@@ -18,15 +58,32 @@ jobs:
       - name: Run Android unit tests
         working-directory: android
         run: ./gradlew test
-      - name: Create debug keystore
+      # Release builds are signed with the debug keystore on purpose (debuggable true
+      # is what makes `adb run-as` work for the contacts backup). The key must be the
+      # SAME one every time: the desktop updates the admin with `adb install -r`, and
+      # Android refuses a reinstall signed by a different key. Because SoberAdmin is
+      # Device Owner it cannot be uninstalled to recover, so a key change strands the
+      # phone until a full reset. Generating a fresh keystore per run guaranteed that.
+      - name: Restore the admin signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: |
           mkdir -p ~/.android
-          keytool -genkey -v \
-            -keystore ~/.android/debug.keystore \
-            -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass android -keypass android \
-            -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Signing with the shared key."
+          else
+            # No secret available (a fork PR cannot read them). Build with a throwaway
+            # so the PR still gets verified; the APK is a build check only and is never
+            # published — release.yml refuses to run without the real key.
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_B64 is not set. Signing with a throwaway key — this APK cannot update an installed SoberAdmin."
+            keytool -genkey -v \
+              -keystore ~/.android/debug.keystore \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - name: Build release APK
         working-directory: android
         run: ./gradlew assembleRelease

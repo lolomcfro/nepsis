@@ -33,6 +33,17 @@
       ]
     },
     {
+      "id": "reverting",
+      "title": "Removing Nepsis",
+      "articles": [
+        {
+          "id": "restore-phone",
+          "title": "Restoring the Phone",
+          "file": "reverting/restore-phone.md"
+        }
+      ]
+    },
+    {
       "id": "app-management",
       "title": "App Management",
       "articles": [

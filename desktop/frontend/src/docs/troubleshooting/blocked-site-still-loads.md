@@ -26,7 +26,7 @@ If Private DNS points at a specific provider, the phone's lookups travel inside 
 
 On Android 10 and above this is handled for you: turning the filter on sets Private DNS to _Automatic_ and keeps it there, so this is not the cause.
 
-On **Android 9**, Nepsis cannot change this setting. Check Settings → Network & internet → Private DNS on the phone and set it to _Automatic_.
+On **Android 9**, Nepsis cannot change this setting for you. It does detect it: the **Apps** tab shows a warning under the Distraction Filter when this is happening. Open Settings → Network & internet → Private DNS on the phone and set it to _Automatic_.
 
 The giveaway is that no blocked site is blocked, rather than one specific site slipping through.
 

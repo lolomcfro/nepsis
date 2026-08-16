@@ -12,5 +12,5 @@ Nepsis is a desktop tool that helps you set up and manage accountability mode on
 ## Requirements
 
 - A Windows, macOS, or Linux computer
-- An Android device with USB debugging enabled
+- An Android device running **Android 8.0 (Oreo) or newer** with USB debugging enabled
 - A USB cable

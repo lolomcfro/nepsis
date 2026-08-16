@@ -268,6 +268,15 @@ func (a *App) GetGifBlockEnabled() (bool, error) {
 	return a.commands.GetGifBlockEnabled()
 }
 
+// GetPrivateDnsBypassing reports whether a Private DNS provider is defeating the site filter
+// on a phone too old for SoberAdmin to clear it (Android 9 only — see the adb method).
+func (a *App) GetPrivateDnsBypassing() (bool, error) {
+	if !a.connected {
+		return false, fmt.Errorf("no phone connected")
+	}
+	return a.commands.GetPrivateDnsBypassing()
+}
+
 // GetDeviceInfo returns the human-readable device model and Android OS version.
 func (a *App) GetDeviceInfo() map[string]interface{} {
 	model, androidVersion := "", ""
@@ -466,7 +475,9 @@ func (a *App) GetContactsBackupInfo() map[string]interface{} {
 	}
 }
 
-// RunReset shows all hidden apps and removes Device Owner.
+// RunReset shows all hidden apps, lifts the install restriction, turns the site filter off,
+// and removes Device Owner — in that order, because every undo except the last one needs
+// Device Owner still to be in place.
 // Must be called before the phone is disconnected. Contacts restore is separate.
 func (a *App) RunReset() error {
 	if !a.connected {
@@ -491,15 +502,49 @@ func (a *App) RunReset() error {
 			}
 		}
 	}
-	// The DISALLOW_INSTALL_APPS restriction must be lifted while Device Owner
-	// is still active — once it's cleared, the app has no privileged caller
-	// left to call clearUserRestriction, and the restriction would be
-	// permanently stuck with no supported way to undo it.
-	if err := a.commands.AllowInstalls(); err != nil {
-		return fmt.Errorf("allow installs: %w", err)
+	// Both restrictions setup applied must be lifted while Device Owner is still active —
+	// once it's cleared, the app has no privileged caller left to call clearUserRestriction,
+	// and they would be permanently stuck with no supported way to undo them.
+	//
+	// ClearRestrictions, not AllowInstalls: setup applies DISALLOW_INSTALL_UNKNOWN_SOURCES as
+	// well as DISALLOW_INSTALL_APPS, and AllowInstalls only clears the latter, which used to
+	// leave sideloading blocked forever on a phone the user believed was restored.
+	if err := a.commands.ClearRestrictions(); err != nil {
+		return fmt.Errorf("clear restrictions: %w", err)
 	}
 	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "unhide", "status": "done"})
-	// Step 2: Remove Device Owner
+	// Step 2: Take down the site filter, for exactly the same reason as the restriction
+	// above. Disabling it calls setAlwaysOnVpnPackage, which only a Device Owner may do,
+	// so clearing Device Owner first strands the phone with SoberAdmin pinned as an
+	// always-on VPN and no privileged caller left to unpin it — leaving the user to
+	// uninstall the app on the phone to get their DNS back.
+	//
+	// Sent without checking first whether the filter is on: clearing an always-on package
+	// that was never set is a no-op, so a pre-check would only add a way to fail. The
+	// check that matters comes after, on the state the phone actually ends up in.
+	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "filter", "status": "running"})
+	if err := a.commands.SetGifBlock(false); err != nil {
+		return fmt.Errorf("turn off distraction filter: %w", err)
+	}
+	// That broadcast cannot report failure on its own: am broadcast always exits 0, and the
+	// receiver logs and swallows the UnsupportedOperationException setAlwaysOnVpnPackage
+	// throws on OEM builds that refuse it. Read the state back — GET_GIF_BLOCK answers from
+	// the device via ordered-broadcast result data — so a filter that would not come down
+	// stops the reset here, while Device Owner is still around to undo it, instead of
+	// stranding the phone with an always-on VPN nothing can unpin.
+	//
+	// A read error is deliberately not fatal. The only admin build that fails to answer
+	// GET_GIF_BLOCK predates the filter entirely, so it has no VPN pinned to strand, and
+	// aborting there would block the reset that is the user's way out.
+	stillOn, err := a.commands.GetGifBlockEnabled()
+	if err == nil && stillOn {
+		wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "filter", "status": "error"})
+		return fmt.Errorf("the phone refused to turn the distraction filter off, so the reset was " +
+			"stopped. Continuing would leave this phone with a VPN that Nepsis can no longer " +
+			"remove — uninstalling SoberAdmin on the phone itself would be the only way out")
+	}
+	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "filter", "status": "done"})
+	// Step 3: Remove Device Owner
 	wailsruntime.EventsEmit(a.ctx, "reset:step", map[string]interface{}{"step": "device-owner", "status": "running"})
 	if err := a.commands.ClearDeviceOwner(); err != nil {
 		return fmt.Errorf("clear device owner: %w", err)

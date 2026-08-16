@@ -10,6 +10,7 @@ import {
   GetInstallsBlocked,
   SetGifBlock,
   GetGifBlockEnabled,
+  GetPrivateDnsBypassing,
   AddBlockedDomain,
   RemoveBlockedDomain,
   GetBlockedDomains,
@@ -71,6 +72,10 @@ export const getInstallsBlocked = (): Promise<boolean> => GetInstallsBlocked();
 export const setGifBlock = (enabled: boolean): Promise<void> =>
   SetGifBlock(enabled);
 export const getGifBlockEnabled = (): Promise<boolean> => GetGifBlockEnabled();
+// True only on Android 9, where a Private DNS provider the app cannot clear makes the
+// filter a no-op. Worth warning about because the filter still reports itself as on.
+export const getPrivateDnsBypassing = (): Promise<boolean> =>
+  GetPrivateDnsBypassing();
 
 // Takes whatever the user typed (a domain or a pasted URL) and resolves with the
 // normalized host that was actually stored, or rejects with a message to show.
@@ -126,7 +131,7 @@ export const runReset = (): Promise<void> => RunReset();
 export const importContactsFromBackup = (): Promise<void> =>
   ImportContactsFromBackup();
 export type ResetStepEvent = {
-  step: "unhide" | "device-owner";
+  step: "unhide" | "filter" | "device-owner";
   status: "running" | "done" | "error";
 };
 export const onResetStep = (cb: (e: ResetStepEvent) => void): (() => void) =>
