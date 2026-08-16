@@ -21,14 +21,33 @@ and that answer determines the provisioning mechanism, not the other way around.
 
 ## Part 1: What actually changed in the industry
 
-### Every Device Owner path requires a factory reset
+### Every Device Owner path requires a phone with no accounts on it
 
 This is true of ADB, QR, NFC, zero-touch, and Knox alike. Device Owner can only be set
 before an account is added to the device. No product can escape this — Bark, Gabb, Pinwheel
 and Techless all dodge it by shipping the phone pre-provisioned.
 
-This should be front-and-center in any marketing, not buried. It also validates the existing
-contacts export/import feature, which is the single highest-value UX asset in the repo.
+**This is not the same as requiring a factory reset**, and an earlier draft of this document
+conflated the two. A reset is one way to reach the zero-accounts state; removing the accounts
+directly is another, and on a phone already in use it is usually enough. Confirmed on Logan's
+own device, which was set up by removing its signed-in accounts and nothing else. `dpm
+set-device-owner` is the only provisioning call Nepsis makes — see `SetDeviceOwner` in
+`desktop/adb/commands.go`, which never wipes and whose only recognised failure is *"there are
+already some accounts on the device"*.
+
+The reset is a **fallback**, for phones where Android refuses even after the accounts are gone.
+That is device-dependent — the `hasUserSetupCompleted` check varies by Android version and OEM —
+so it cannot be predicted up front, only hit and recovered from. The in-app docs already frame
+it this way (`setup-guide/accounts.md`, `troubleshooting/common-errors.md`).
+
+The marketing consequence is the reason this distinction is worth the paragraphs. "Remove your
+Google accounts" and "wipe your phone" are not the same promise, and leading with the second
+when the first is the common case costs conversions for no reason. Lead with the accounts
+requirement; disclose the reset as the fallback it is, in the same breath as the contacts
+backup that answers it.
+
+Either way it validates the contacts export/import feature, which remains the single
+highest-value UX asset in the repo — it is what makes the fallback survivable when it hits.
 
 ### The five provisioning methods
 
@@ -122,7 +141,7 @@ with effort, and require a cloud backend and a subscription to justify it.
 | Bark Phone | bundled | Samsung + Knox enforcement |
 
 These are **jailers**. They ship pre-provisioned hardware, which is how they avoid the
-factory-reset problem and the provisioning problem simultaneously. Bark leans on Samsung Knox
+zero-accounts problem and the provisioning problem simultaneously. Bark leans on Samsung Knox
 so hard that reflashing the firmware causes Knox to reinstall the monitoring stack on next
 network connect.
 
