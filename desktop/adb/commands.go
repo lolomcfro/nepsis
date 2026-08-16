@@ -9,6 +9,30 @@ import (
 	"time"
 )
 
+// exchangeDir is SoberAdmin's external files directory, where the desktop and the admin
+// hand files to each other.
+//
+// Commands that return a collection cannot use the broadcast result — `am broadcast` always
+// prints "result=0" and resultData only carries scalars — so the admin writes the payload to
+// a file here and the desktop reads it back. Contacts import goes the other way, pushed to
+// the same directory.
+//
+// This used to be the admin's private cache dir, read with `adb run-as`. run-as only works on
+// a debuggable build, so that arrangement was the reason the release APK shipped debuggable —
+// which in turn meant anything the admin wrote was readable by anyone with USB access. The
+// external files directory is reachable by the shell user without run-as and needs no storage
+// permission, so the release build no longer has to be debuggable.
+//
+// Files here are readable by other apps holding READ_EXTERNAL_STORAGE on API 26-29 (scoped
+// storage closes that from API 30). Every caller deletes its file immediately after reading
+// to keep that window short.
+const exchangeDir = "/sdcard/Android/data/com.sober.admin/files"
+
+// exchangePath returns the on-device path of a file in the exchange directory.
+func exchangePath(name string) string {
+	return exchangeDir + "/" + name
+}
+
 // knownStores lists package names of known app stores.
 var knownStores = []string{
 	"com.android.vending",             // Google Play Store
@@ -322,7 +346,7 @@ func (c *Commands) GetBlockedDomains() ([]string, error) {
 		return nil, fmt.Errorf("SoberAdmin is not the Device Owner — run Setup first")
 	}
 
-	_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_blocked_domains.json")
+	_, _ = c.runner.Run("shell", "rm", "-f", exchangePath("sober_blocked_domains.json"))
 
 	_, err := c.runner.Run(
 		"shell", "am", "broadcast",
@@ -335,7 +359,7 @@ func (c *Commands) GetBlockedDomains() ([]string, error) {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		out, err := c.runner.Run("shell", "run-as", "com.sober.admin", "cat", "cache/sober_blocked_domains.json")
+		out, err := c.runner.Run("shell", "cat", exchangePath("sober_blocked_domains.json"))
 		if err != nil {
 			time.Sleep(250 * time.Millisecond)
 			continue
@@ -345,7 +369,7 @@ func (c *Commands) GetBlockedDomains() ([]string, error) {
 			return nil, fmt.Errorf("GET_BLOCKED_DOMAINS failed on device: %s", out)
 		}
 		if strings.HasPrefix(out, "[") {
-			_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_blocked_domains.json")
+			_, _ = c.runner.Run("shell", "rm", "-f", exchangePath("sober_blocked_domains.json"))
 			var domains []string
 			if err := json.Unmarshal([]byte(out), &domains); err != nil {
 				return nil, fmt.Errorf("GET_BLOCKED_DOMAINS: parsing %q: %w", out, err)
@@ -377,7 +401,7 @@ func (c *Commands) ListApps() ([]App, error) {
 	}
 
 	// Delete any stale output file before broadcasting.
-	_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_apps.json")
+	_, _ = c.runner.Run("shell", "rm", "-f", exchangePath("sober_apps.json"))
 
 	_, err := c.runner.Run(
 		"shell", "am", "broadcast",
@@ -392,7 +416,7 @@ func (c *Commands) ListApps() ([]App, error) {
 
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		out, err := c.runner.Run("shell", "run-as", "com.sober.admin", "cat", "cache/sober_apps.json")
+		out, err := c.runner.Run("shell", "cat", exchangePath("sober_apps.json"))
 		if err != nil {
 			time.Sleep(250 * time.Millisecond)
 			continue
@@ -403,7 +427,7 @@ func (c *Commands) ListApps() ([]App, error) {
 			return nil, fmt.Errorf("LIST_APPS failed on device: %s", out)
 		}
 		if strings.HasPrefix(out, "[") {
-			_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_apps.json")
+			_, _ = c.runner.Run("shell", "rm", "-f", exchangePath("sober_apps.json"))
 			return ParseAppList(out)
 		}
 		time.Sleep(250 * time.Millisecond)
@@ -562,7 +586,7 @@ func (c *Commands) OpenAccountSettings() error {
 // ExportContacts exports all contacts from the phone as a VCF string.
 // Returns an empty string (no error) if the device has no contacts.
 func (c *Commands) ExportContacts() (string, error) {
-	_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_contacts.vcf")
+	_, _ = c.runner.Run("shell", "rm", "-f", exchangePath("sober_contacts.vcf"))
 
 	_, err := c.runner.Run(
 		"shell", "am", "broadcast",
@@ -575,7 +599,7 @@ func (c *Commands) ExportContacts() (string, error) {
 
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		out, err := c.runner.Run("shell", "run-as", "com.sober.admin", "cat", "cache/sober_contacts.vcf")
+		out, err := c.runner.Run("shell", "cat", exchangePath("sober_contacts.vcf"))
 		if err != nil {
 			time.Sleep(250 * time.Millisecond)
 			continue
@@ -585,7 +609,7 @@ func (c *Commands) ExportContacts() (string, error) {
 			return "", fmt.Errorf("EXPORT_CONTACTS failed on device: %s", out)
 		}
 		// File exists (either empty = no contacts, or VCF content)
-		_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_contacts.vcf")
+		_, _ = c.runner.Run("shell", "rm", "-f", exchangePath("sober_contacts.vcf"))
 		return out, nil
 	}
 	return "", fmt.Errorf("EXPORT_CONTACTS timed out — device did not respond within 15 seconds")
@@ -594,13 +618,13 @@ func (c *Commands) ExportContacts() (string, error) {
 // ImportContacts pushes a VCF file to the phone and imports it via SoberAdmin.
 // The file is pushed to the app's external files directory (no storage permission required).
 func (c *Commands) ImportContacts(vcfPath string) error {
-	const destPath = "/sdcard/Android/data/com.sober.admin/files/sober_contacts_restore.vcf"
+	destPath := exchangePath("sober_contacts_restore.vcf")
 	_, err := c.runner.Run("push", vcfPath, destPath)
 	if err != nil {
 		return fmt.Errorf("push contacts: %w", err)
 	}
 
-	_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_import_result.json")
+	_, _ = c.runner.Run("shell", "rm", "-f", exchangePath("sober_import_result.json"))
 
 	_, err = c.runner.Run(
 		"shell", "am", "broadcast",
@@ -613,14 +637,14 @@ func (c *Commands) ImportContacts(vcfPath string) error {
 
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		out, err := c.runner.Run("shell", "run-as", "com.sober.admin", "cat", "cache/sober_import_result.json")
+		out, err := c.runner.Run("shell", "cat", exchangePath("sober_import_result.json"))
 		if err != nil {
 			time.Sleep(250 * time.Millisecond)
 			continue
 		}
 		out = strings.TrimSpace(out)
 		if strings.HasPrefix(out, `{"success"`) {
-			_, _ = c.runner.Run("shell", "run-as", "com.sober.admin", "rm", "-f", "cache/sober_import_result.json")
+			_, _ = c.runner.Run("shell", "rm", "-f", exchangePath("sober_import_result.json"))
 			return nil
 		}
 		if strings.HasPrefix(out, `{"error"`) {

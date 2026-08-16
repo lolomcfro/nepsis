@@ -35,25 +35,34 @@ android {
     }
 
     buildTypes {
-        // Do NOT gate anything on BuildConfig.DEBUG in this project. AGP derives DEBUG from
-        // the `debuggable` flag rather than the build type, and release sets `debuggable
-        // true`, so BuildConfig.DEBUG is true in release builds — the generated release
-        // BuildConfig literally reads `Boolean.parseBoolean("true")`. Use an explicit
-        // buildConfigField like LOG_DNS_QUERIES instead.
+        // Don't gate anything on BuildConfig.DEBUG here. AGP derives it from the `debuggable`
+        // flag rather than the build type, so it tracks a flag we set deliberately and might
+        // set again while chasing a bug. It was true in release builds for as long as this
+        // project shipped debuggable, which made it useless as a "is this a dev build" test;
+        // now that release is not debuggable it happens to be false, which is worse, because
+        // it looks reliable and would silently flip back. Use an explicit buildConfigField
+        // like LOG_DNS_QUERIES, so turning debuggable back on for an afternoon cannot quietly
+        // re-enable a browsing log.
         debug {
             buildConfigField 'boolean', 'LOG_DNS_QUERIES', 'true'
         }
 
         release {
-            // debuggable must remain true — run-as is the return channel for every
-            // command that reports a value back (app list, blocked domains, contacts
-            // export, import results), and run-as only works on debuggable builds.
-            // Do not remove without replacing that channel.
+            // Was debuggable for years because `adb run-as` was the return channel for
+            // every command that reports a value back, and run-as only works on a
+            // debuggable build. That made the app's private storage and its logcat output
+            // readable by anyone with USB access. The return channel now goes through the
+            // app's external files directory, which the shell user can read without
+            // run-as, so this can finally be false.
             //
-            // Because it is true, anything this app writes to logcat is readable by
-            // anyone with USB access — which is why per-query DNS logging is gated on
-            // BuildConfig.DEBUG rather than left on.
-            debuggable true
+            // If you ever need to reinstate run-as, note that flipping this back also
+            // re-opens logcat: see LOG_DNS_QUERIES above.
+            debuggable false
+
+            // Unchanged on purpose. SoberAdmin is Device Owner and cannot be uninstalled,
+            // and `adb install -r` refuses a signing-key change, so switching keys would
+            // strand every phone already running Nepsis. The key is stable in CI via
+            // ANDROID_DEBUG_KEYSTORE_B64; only the debuggable flag moves here.
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             signingConfig signingConfigs.debug
