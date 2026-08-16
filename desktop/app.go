@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -26,6 +27,11 @@ type App struct {
 
 	connected bool
 	serial    string
+
+	// Set when an install lifted DISALLOW_INSTALL_APPS and could not put it back, so the
+	// next install attempt restores it before doing anything else. In memory only: a
+	// restart loses it, and the phone is then left open until something re-blocks it.
+	installBlockOwed bool
 }
 
 // NewApp creates a new App instance.
@@ -86,17 +92,91 @@ func (a *App) maybeUpdateAdmin() {
 	})
 }
 
+// installBlockedRe matches the phone refusing an install because DISALLOW_INSTALL_APPS is
+// set. Both spellings occur: the framework's SecurityException text surfaces through
+// `adb install`'s output, and the package installer's own failure code appears when the
+// session is created rather than executed.
+var installBlockedRe = regexp.MustCompile(`User restriction prevents installing|INSTALL_FAILED_USER_RESTRICTED`)
+
+// withInstallsAllowed runs an install, lifting DISALLOW_INSTALL_APPS around it if the phone
+// refuses for that reason, and putting the restriction back afterwards.
+//
+// Setup applies that restriction to every phone, and it refuses `adb install` as well as
+// Play Store installs. Without this, every install path fails on every phone Nepsis has
+// configured — including the admin auto-update, which is the only channel a non-technical
+// user has for receiving a fix.
+//
+// The decision is driven by the phone's actual refusal rather than by reading
+// GET_INSTALLS_BLOCKED first. That query only exists from admin versionCode 6, while the
+// restriction has been applied since versionCode 3, and CommandReceiver's `when` has no
+// else branch — so on an admin in that range the query fails while the restriction is very
+// much set. Reading first would skip the lift on exactly the old admins this exists to
+// update. Refusing to install is something every version does identically.
+//
+// Named return so the deferred restore can report its own failure: leaving a phone able to
+// install apps is worse than a failed install, and it must not pass silently.
+func (a *App) withInstallsAllowed(install func() error) (err error) {
+	// A previous run may have lifted the block and failed to put it back. Restoring it
+	// matters more than whatever we were asked to do, and doing it here stops a retry from
+	// quietly normalising a phone that is still open — on the second attempt the install
+	// would simply succeed, and the phone would stay unblocked with nothing left to report.
+	if a.installBlockOwed {
+		if rerr := a.restoreInstallBlock(); rerr != nil {
+			return rerr
+		}
+	}
+
+	err = install()
+	if err == nil || !installBlockedRe.MatchString(err.Error()) {
+		return err
+	}
+
+	if aerr := a.commands.AllowInstalls(); aerr != nil {
+		return fmt.Errorf("the phone blocked the install and the block could not be lifted: %w", aerr)
+	}
+	a.installBlockOwed = true
+	defer func() {
+		if rerr := a.restoreInstallBlock(); rerr != nil {
+			if err != nil {
+				err = fmt.Errorf("%w (and afterwards: %v)", err, rerr)
+			} else {
+				err = rerr
+			}
+		}
+	}()
+	return install()
+}
+
+// restoreInstallBlock re-applies DISALLOW_INSTALL_APPS and confirms it actually took.
+//
+// The confirmation is the point: `am broadcast` prints result=0 whatever the receiver did,
+// so BlockInstalls returning nil only means adb ran, not that the phone re-blocked. If
+// PolicyManager.blockInstalls() throws — Device Owner cleared, or the receiver killed by the
+// `install -r` replace — the transport still looks like success. GET_INSTALLS_BLOCKED reads
+// the restriction back through ordered-broadcast result data, so it reports the real state.
+//
+// installBlockOwed stays set unless the phone confirms it is blocked, including when the
+// read itself fails. Assuming the safe answer is what produced this bug in the first place.
+func (a *App) restoreInstallBlock() error {
+	if err := a.commands.BlockInstalls(); err != nil {
+		return fmt.Errorf("installs could not be re-blocked on the phone — apps can be installed "+
+			"until this is fixed: %w", err)
+	}
+	blocked, err := a.commands.GetInstallsBlocked()
+	if err != nil {
+		return fmt.Errorf("installs were re-blocked but the phone would not confirm it — check the "+
+			"Apps tab and re-block if needed: %w", err)
+	}
+	if !blocked {
+		return fmt.Errorf("the phone did not re-apply the install block — apps can be installed until " +
+			"this is fixed from the Apps tab")
+	}
+	a.installBlockOwed = false
+	return nil
+}
+
 // UpdateAdmin installs the bundled SoberAdmin APK onto the connected phone.
-//
-// The install has to be bracketed by lifting DISALLOW_INSTALL_APPS. Setup applies that
-// restriction to every phone, and it refuses `adb install` too, not just Play Store
-// installs — the framework throws "SecurityException: User restriction prevents
-// installing". Without this, the admin auto-update fails on every phone Nepsis has ever
-// configured, which is the one channel a non-technical user has for receiving a fix.
-//
-// Named return so the deferred re-block can report its own failure: leaving a phone able
-// to install apps is a worse outcome than a failed update, and it must not pass silently.
-func (a *App) UpdateAdmin() (err error) {
+func (a *App) UpdateAdmin() error {
 	if !a.connected {
 		return fmt.Errorf("no phone connected")
 	}
@@ -110,32 +190,7 @@ func (a *App) UpdateAdmin() (err error) {
 		return err
 	}
 	tmp.Close()
-
-	// Read the restriction rather than assuming it: this runs on unconfigured phones too
-	// (mid-setup, or after a reset), and re-blocking one that was deliberately left open
-	// would quietly impose a restriction the user never asked for.
-	//
-	// A read failure is not fatal and deliberately leaves the state alone. It means the
-	// admin is not answering, in which case the install is likely to fail anyway and will
-	// say so — better than guessing at a restriction and getting it wrong in either
-	// direction.
-	blocked, readErr := a.commands.GetInstallsBlocked()
-	if readErr == nil && blocked {
-		if err := a.commands.AllowInstalls(); err != nil {
-			return fmt.Errorf("could not lift the install block to update the admin: %w", err)
-		}
-		defer func() {
-			if rerr := a.commands.BlockInstalls(); rerr != nil {
-				if err != nil {
-					err = fmt.Errorf("%w (and installs could not be re-blocked afterwards: %v)", err, rerr)
-				} else {
-					err = fmt.Errorf("the admin was updated, but installs could not be re-blocked on the phone — "+
-						"apps can be installed until this is fixed: %w", rerr)
-				}
-			}
-		}()
-	}
-	return a.commands.InstallAPK(tmp.Name())
+	return a.withInstallsAllowed(func() error { return a.commands.InstallAPK(tmp.Name()) })
 }
 
 // --- Wails-bound methods (called from frontend) ---
@@ -387,6 +442,9 @@ func extractAPKsFromZip(zipPath string) (paths []string, cleanup func(), err err
 }
 
 // InstallAPK installs an APK or split bundle from the given local path.
+//
+// Bracketed like the admin update: this tab exists to put an app onto a locked-down phone,
+// which is precisely the phone whose DISALLOW_INSTALL_APPS refuses `adb install`.
 func (a *App) InstallAPK(path string) error {
 	if !a.connected {
 		return fmt.Errorf("no phone connected")
@@ -399,9 +457,9 @@ func (a *App) InstallAPK(path string) error {
 		if err != nil {
 			return err
 		}
-		return a.commands.InstallSplitAPKs(paths)
+		return a.withInstallsAllowed(func() error { return a.commands.InstallSplitAPKs(paths) })
 	default:
-		return a.commands.InstallAPK(path)
+		return a.withInstallsAllowed(func() error { return a.commands.InstallAPK(path) })
 	}
 }
 
@@ -421,7 +479,9 @@ func (a *App) RunInstall() error {
 		return fmt.Errorf("write APK: %w", err)
 	}
 	tmp.Close()
-	if err := a.commands.InstallAPK(tmp.Name()); err != nil {
+	// Bracketed too: setup is re-runnable, and on a phone that still has restrictions from
+	// a previous run this install is refused exactly as the admin update was.
+	if err := a.withInstallsAllowed(func() error { return a.commands.InstallAPK(tmp.Name()) }); err != nil {
 		return fmt.Errorf("install SoberAdmin: %w", err)
 	}
 	if err := a.commands.SetDeviceOwner(); err != nil {
