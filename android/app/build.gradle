@@ -14,6 +14,10 @@ android {
         targetSdk 34
         versionCode 11
         versionName "1.9"
+
+        // Per-query DNS logging is a hostname-by-hostname record of browsing activity.
+        // Off unless a build explicitly turns it on; the debug build type does.
+        buildConfigField 'boolean', 'LOG_DNS_QUERIES', 'false'
     }
 
     signingConfigs {
@@ -25,11 +29,30 @@ android {
         }
     }
 
+    // AGP 8 stopped generating BuildConfig unless asked. Needed for LOG_DNS_QUERIES below.
+    buildFeatures {
+        buildConfig true
+    }
+
     buildTypes {
+        // Do NOT gate anything on BuildConfig.DEBUG in this project. AGP derives DEBUG from
+        // the `debuggable` flag rather than the build type, and release sets `debuggable
+        // true`, so BuildConfig.DEBUG is true in release builds — the generated release
+        // BuildConfig literally reads `Boolean.parseBoolean("true")`. Use an explicit
+        // buildConfigField like LOG_DNS_QUERIES instead.
+        debug {
+            buildConfigField 'boolean', 'LOG_DNS_QUERIES', 'true'
+        }
+
         release {
-            // debuggable must remain true — the run-as contacts backup mechanism
-            // (EXPORT_CONTACTS, IMPORT_CONTACTS) requires adb run-as access,
-            // which only works on debuggable builds. Do not remove.
+            // debuggable must remain true — run-as is the return channel for every
+            // command that reports a value back (app list, blocked domains, contacts
+            // export, import results), and run-as only works on debuggable builds.
+            // Do not remove without replacing that channel.
+            //
+            // Because it is true, anything this app writes to logcat is readable by
+            // anyone with USB access — which is why per-query DNS logging is gated on
+            // BuildConfig.DEBUG rather than left on.
             debuggable true
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')

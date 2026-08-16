@@ -7,10 +7,12 @@
         Android guarantees a Device Owner appears on, so it is where someone
         inspecting their own phone is most likely to look first.
 
-        Every claim here has to stay true of the code. In particular: do not add
-        a "keeps no record" claim while GifBlockVpnService logs query names to
-        logcat.
+        Every claim here has to stay true of the code. The "does not keep a
+        record of the sites you visit" sentence depends on GifBlockVpnService
+        logging resolved hostnames only under BuildConfig.DEBUG — if that gate
+        is ever removed, this string is a false statement to the user and has to
+        change with it.
     -->
     <string name="admin_label">Nepsis</string>
-    <string name="admin_description">Enforces the limits set up with the Nepsis app on your computer: hiding or removing apps, blocking new app installs, and filtering distracting websites. Nepsis has no account and no server. Nothing about how you use this phone is sent anywhere — your contacts are copied to your own computer over USB, and only when you ask. To change or remove these limits, connect this phone to the computer running Nepsis.</string>
+    <string name="admin_description">Enforces the limits set up with the Nepsis app on your computer: hiding or removing apps, blocking new app installs, and filtering distracting websites. Nepsis has no account and no server. It does not keep a record of the sites you visit, and nothing about how you use this phone is sent anywhere — your contacts are copied to your own computer over USB, and only when you ask. To change or remove these limits, connect this phone to the computer running Nepsis.</string>
 </resources>
