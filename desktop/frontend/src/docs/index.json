@@ -84,6 +84,17 @@
           "file": "troubleshooting/blocked-site-still-loads.md"
         }
       ]
+    },
+    {
+      "id": "about",
+      "title": "About",
+      "articles": [
+        {
+          "id": "third-party-notices",
+          "title": "Third-Party Notices",
+          "file": "about/third-party-notices.md"
+        }
+      ]
     }
   ]
 }
