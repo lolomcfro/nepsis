@@ -10,5 +10,12 @@
     "name": "Logan",
     "email": "logan@sober.local"
   },
+  "info": {
+    "companyName": "Nepsis",
+    "productName": "Nepsis",
+    "productVersion": "0.0.0",
+    "copyright": "Copyright © 2026",
+    "comments": "Android lockdown control panel"
+  },
   "build:tags": "webkit2_41"
 }

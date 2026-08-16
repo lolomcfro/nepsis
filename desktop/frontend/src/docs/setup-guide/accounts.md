@@ -11,3 +11,9 @@ Any account blocks setup, not only Google ones. If setup still refuses after the
 ## Why this is required
 
 Android's device owner policy does not allow installation when accounts are present. This is an Android system restriction, not a Nepsis limitation.
+
+## If installation still fails
+
+On a phone that has already been set up and used, Android often refuses device owner installation even after accounts are removed. In that case the phone usually needs a **factory reset** first, and SoberAdmin must be installed before any Google account is added back.
+
+A factory reset erases everything on the phone. Back up contacts with Nepsis first (Nepsis restores them afterward), and back up photos and anything else separately before resetting.

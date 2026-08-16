@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.UserManager
+import android.provider.Settings
 import android.util.Log
 
 class PolicyManager(
@@ -75,6 +76,21 @@ class PolicyManager(
     fun applyRestrictions() {
         dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         blockInstalls()
+    }
+
+    /**
+     * Undo applyRestrictions in full. Kept as its own method rather than folding the
+     * DISALLOW_INSTALL_UNKNOWN_SOURCES clear into allowInstalls(), because allowInstalls is also
+     * the Apps tab's store toggle: clearing both there would mean a Block → Allow → Block cycle
+     * silently dropped the unknown-sources restriction, since blockInstalls does not re-add it.
+     *
+     * Only a Device Owner may clear a user restriction, so the reset has to call this before it
+     * clears Device Owner — otherwise DISALLOW_INSTALL_UNKNOWN_SOURCES is stuck for good and
+     * sideloading stays blocked on a phone the user believes is restored.
+     */
+    fun clearRestrictions() {
+        dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        allowInstalls()
     }
 
     /**
@@ -209,7 +225,9 @@ class PolicyManager(
      * not try to restore a previous value — there is no API to read the user's old choice, and
      * leaving it here matches stock behaviour.
      *
-     * No-op below Android 10 (API 29), where the API and Private DNS itself don't exist.
+     * setGlobalPrivateDnsModeOpportunistic is API 29, so this is a no-op below Android 10.
+     * Private DNS itself shipped earlier, in Android 9 (API 28), and minSdk here is 26 — see
+     * isPrivateDnsBypassing() for the one version that leaves unhandled.
      */
     private fun clearPrivateDns() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
@@ -218,6 +236,33 @@ class PolicyManager(
         } catch (e: Exception) {
             // UnsupportedOperationException on OEM builds that lock this down.
             Log.e("SoberPolicy", "setGlobalPrivateDnsModeOpportunistic failed: $e")
+        }
+    }
+
+    /**
+     * True when Private DNS names a provider on a device too old for clearPrivateDns() to unpin
+     * it — i.e. the filter is running but cannot see a single lookup.
+     *
+     * setGlobalPrivateDnsModeOpportunistic arrived in API 29, Private DNS in API 28, and minSdk
+     * here is 26. That leaves exactly one version, Android 9, where a user-configured DoT host
+     * survives enableGifBlock(): every lookup resolves inside an encrypted session to that host,
+     * the sinkhole sees nothing, and the filter reports itself as on while blocking nothing at
+     * all. There is no Device Owner API to fix it on that version, so report it instead and let
+     * the desktop tell the user what to change.
+     *
+     * Below API 28 there is no Private DNS to bypass, and from API 29 up clearPrivateDns() has
+     * already dealt with it — both are false.
+     */
+    fun isPrivateDnsBypassing(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return false
+        return try {
+            // Settings.Global.PRIVATE_DNS_MODE is @hide, so the key is spelled out. "hostname" is
+            // the mode that pins a provider; "off" and "opportunistic" both stay visible to us.
+            Settings.Global.getString(context.contentResolver, "private_dns_mode") == "hostname"
+        } catch (e: Exception) {
+            Log.e("SoberPolicy", "reading private_dns_mode failed: $e")
+            false
         }
     }
 

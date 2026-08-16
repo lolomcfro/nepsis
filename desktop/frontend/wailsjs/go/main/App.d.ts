@@ -28,6 +28,8 @@ export function GetGoogleAccountCount():Promise<number>;
 
 export function GetInstallsBlocked():Promise<boolean>;
 
+export function GetPrivateDnsBypassing():Promise<boolean>;
+
 export function GetKnownStores():Promise<Array<string>>;
 
 export function GetProfileBlockEnabled():Promise<boolean>;

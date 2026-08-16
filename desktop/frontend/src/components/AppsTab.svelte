@@ -11,6 +11,7 @@
     getInstallsBlocked,
     setGifBlock,
     getGifBlockEnabled,
+    getPrivateDnsBypassing,
     addBlockedDomain,
     removeBlockedDomain,
     getBlockedDomains,
@@ -34,6 +35,10 @@
   // Site filter — a single device-wide on/off, like install-blocking.
   let gifBlockEnabled = false;
   let gifActing = false;
+  // Android 9 only: a Private DNS provider the app has no API to clear, which makes the
+  // filter silently inert. Tracked separately from gifBlockEnabled because the filter
+  // genuinely is on — it just cannot see anything.
+  let privateDnsBypassing = false;
   // Profile blocking — opt-in, since it also stops guest and work profiles.
   let profileBlockEnabled = false;
   let profileActing = false;
@@ -101,6 +106,11 @@
       // Guarded: an older admin without GET_GIF_BLOCK shouldn't break the tab.
       try {
         gifBlockEnabled = await getGifBlockEnabled();
+      } catch {}
+      // Same guard — an admin predating GET_PRIVATE_DNS_BYPASS just reports nothing,
+      // which is the right default since the phone is then almost certainly not on 9.
+      try {
+        privateDnsBypassing = await getPrivateDnsBypassing();
       } catch {}
       // Likewise for profile blocking, added after the filter.
       try {
@@ -179,6 +189,11 @@
     try {
       await setGifBlock(!gifBlockEnabled);
       gifBlockEnabled = !gifBlockEnabled;
+      // Turning the filter on is what tries to clear Private DNS, so this is the moment
+      // the bypass either goes away or turns out to be unfixable. Re-read it either way.
+      try {
+        privateDnsBypassing = await getPrivateDnsBypassing();
+      } catch {}
     } catch (e: any) {
       const verb = gifBlockEnabled ? "turn off" : "turn on";
       error = `Failed to ${verb} the distraction filter: ${e?.message ?? e}`;
@@ -415,7 +430,7 @@
     <div class="section-header">Distraction Filter</div>
     <p class="section-note">
       Blocks websites and in-app GIF pickers with an on-device network filter (a
-      local VPN — nothing leaves the phone). GIF providers (<strong
+      local VPN — no Nepsis server, no account). GIF providers (<strong
         >Giphy</strong
       >, <strong>Tenor</strong>, and
       <strong>Signal's content proxy</strong>) are always blocked; Signal
@@ -452,6 +467,17 @@
         {/if}
       </li>
     </ul>
+
+    {#if privateDnsBypassing}
+      <p class="filter-warning">
+        <strong>This phone's Private DNS is set to a provider.</strong> Every
+        address lookup goes to it inside an encrypted connection, so the filter
+        cannot see any of them and nothing is being blocked — even while it
+        shows as on. This phone runs Android 9, where Nepsis is not allowed to
+        change the setting. On the phone, open Settings → Network &amp; internet
+        → Private DNS and choose <strong>Automatic</strong>.
+      </p>
+    {/if}
 
     <form class="domain-form" on:submit|preventDefault={addDomain}>
       <input
@@ -758,6 +784,19 @@
     font-size: 12px;
     line-height: 1.4;
     margin: -4px 0 10px;
+  }
+
+  /* The filter reports itself as on in this state, so the warning has to carry more
+     weight than .section-note — it is contradicting the badge right above it. */
+  .filter-warning {
+    background: var(--color-warning-bg);
+    border: 1px solid var(--color-warning-border);
+    color: var(--color-warning-text);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 0 0 10px;
   }
 
   .app-list {

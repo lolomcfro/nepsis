@@ -47,6 +47,9 @@ class CommandReceiver : BroadcastReceiver() {
             "com.sober.APPLY_RESTRICTIONS" -> {
                 policyManager.applyRestrictions()
             }
+            "com.sober.CLEAR_RESTRICTIONS" -> {
+                policyManager.clearRestrictions()
+            }
             "com.sober.SET_GIF_BLOCK" -> {
                 if (intent.getBooleanExtra("enabled", false)) {
                     policyManager.enableGifBlock()
@@ -56,6 +59,9 @@ class CommandReceiver : BroadcastReceiver() {
             }
             "com.sober.GET_GIF_BLOCK" -> {
                 resultData = policyManager.isGifBlockEnabled().toString()
+            }
+            "com.sober.GET_PRIVATE_DNS_BYPASS" -> {
+                resultData = policyManager.isPrivateDnsBypassing().toString()
             }
             "com.sober.SET_PROFILE_BLOCK" -> {
                 if (intent.getBooleanExtra("enabled", false)) {

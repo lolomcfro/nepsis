@@ -38,6 +38,17 @@
       ]
     },
     {
+      "id": "reverting",
+      "title": "Removing Nepsis",
+      "articles": [
+        {
+          "id": "restore-phone",
+          "title": "Restoring the Phone",
+          "file": "reverting/restore-phone.md"
+        }
+      ]
+    },
+    {
       "id": "app-management",
       "title": "App Management",
       "articles": [
@@ -76,6 +87,17 @@
           "id": "blocked-site-still-loads",
           "title": "A Blocked Site Still Loads",
           "file": "troubleshooting/blocked-site-still-loads.md"
+        }
+      ]
+    },
+    {
+      "id": "about",
+      "title": "About",
+      "articles": [
+        {
+          "id": "third-party-notices",
+          "title": "Third-Party Notices",
+          "file": "about/third-party-notices.md"
         }
       ]
     }
