@@ -87,7 +87,16 @@ func (a *App) maybeUpdateAdmin() {
 }
 
 // UpdateAdmin installs the bundled SoberAdmin APK onto the connected phone.
-func (a *App) UpdateAdmin() error {
+//
+// The install has to be bracketed by lifting DISALLOW_INSTALL_APPS. Setup applies that
+// restriction to every phone, and it refuses `adb install` too, not just Play Store
+// installs — the framework throws "SecurityException: User restriction prevents
+// installing". Without this, the admin auto-update fails on every phone Nepsis has ever
+// configured, which is the one channel a non-technical user has for receiving a fix.
+//
+// Named return so the deferred re-block can report its own failure: leaving a phone able
+// to install apps is a worse outcome than a failed update, and it must not pass silently.
+func (a *App) UpdateAdmin() (err error) {
 	if !a.connected {
 		return fmt.Errorf("no phone connected")
 	}
@@ -101,6 +110,31 @@ func (a *App) UpdateAdmin() error {
 		return err
 	}
 	tmp.Close()
+
+	// Read the restriction rather than assuming it: this runs on unconfigured phones too
+	// (mid-setup, or after a reset), and re-blocking one that was deliberately left open
+	// would quietly impose a restriction the user never asked for.
+	//
+	// A read failure is not fatal and deliberately leaves the state alone. It means the
+	// admin is not answering, in which case the install is likely to fail anyway and will
+	// say so — better than guessing at a restriction and getting it wrong in either
+	// direction.
+	blocked, readErr := a.commands.GetInstallsBlocked()
+	if readErr == nil && blocked {
+		if err := a.commands.AllowInstalls(); err != nil {
+			return fmt.Errorf("could not lift the install block to update the admin: %w", err)
+		}
+		defer func() {
+			if rerr := a.commands.BlockInstalls(); rerr != nil {
+				if err != nil {
+					err = fmt.Errorf("%w (and installs could not be re-blocked afterwards: %v)", err, rerr)
+				} else {
+					err = fmt.Errorf("the admin was updated, but installs could not be re-blocked on the phone — "+
+						"apps can be installed until this is fixed: %w", rerr)
+				}
+			}
+		}()
+	}
 	return a.commands.InstallAPK(tmp.Name())
 }
 
