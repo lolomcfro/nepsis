@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Adaptive-icon background. Neutral slate: readable behind the white mark
+         in both the light and dark launcher treatments, and deliberately not
+         alarm-coloured. -->
+    <color name="ic_launcher_background">#1E293B</color>
+</resources>
