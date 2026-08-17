@@ -7,15 +7,16 @@
         Android guarantees a Device Owner appears on, so it is where someone
         inspecting their own phone is most likely to look first.
 
-        Every claim here has to stay true of the code:
+        Say what the app does, not what it doesn't. Listing capabilities it was
+        never given ("cannot read your contacts, messages, or location") reads as
+        protesting too much and invites the suspicion it was meant to answer. The
+        permissions it requests are visible in Settings anyway.
 
-        - "cannot read your contacts, messages, or location" is a statement about
-          the manifest. It holds only while READ_CONTACTS/WRITE_CONTACTS stay out
-          of it — adding any of those permissions back makes this a lie.
-        - "does not keep a record of the sites you visit" depends on
-          GifBlockVpnService logging resolved hostnames only under the
-          LOG_DNS_QUERIES build flag.
+        The one negative worth keeping is the DNS record, because the filter is a
+        capability it does have and a reasonable person would wonder. That claim
+        holds only while GifBlockVpnService logs resolved hostnames under the
+        LOG_DNS_QUERIES build flag — remove the gate and this string becomes a lie.
     -->
     <string name="admin_label">Nepsis</string>
-    <string name="admin_description">Enforces the limits set up with the Nepsis app on your computer: hiding or removing apps, blocking new app installs, and filtering distracting websites. Nepsis has no account and no server. It cannot read your contacts, messages, or location, it does not keep a record of the sites you visit, and nothing about how you use this phone is sent anywhere. To change or remove these limits, connect this phone to the computer running Nepsis.</string>
+    <string name="admin_description">Enforces the limits set up with the Nepsis app on your computer: hiding or removing apps, blocking new app installs, and filtering distracting websites. Nepsis has no account and no server, and does not keep a record of the sites you visit. To change or remove these limits, connect this phone to the computer running Nepsis.</string>
 </resources>

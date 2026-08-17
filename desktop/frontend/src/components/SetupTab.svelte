@@ -354,7 +354,7 @@
               </ul>
               <p><strong>What Sober cannot do:</strong></p>
               <ul>
-                <li>Read your contacts, messages, or emails</li>
+                <li>Read your messages or emails</li>
                 <li>Access your photos or files</li>
                 <li>Track your location</li>
                 <li>Access your passwords or accounts</li>
@@ -374,8 +374,8 @@
           else you care about are backed up to a cloud account.
         </p>
         <div class="info-box">
-          Nepsis does not touch your contacts and cannot back them up for you.
-          Check that they are syncing — on most phones that is <strong
+          Nepsis cannot do this for you. Check that syncing is on — on most
+          phones that is <strong
             >Settings › Accounts › Google › Account sync</strong
           > — before you remove the account in the next step.
         </div>
