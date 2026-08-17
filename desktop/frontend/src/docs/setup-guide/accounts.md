@@ -14,4 +14,4 @@ Android's device owner policy does not allow installation when accounts are pres
 
 On a phone that has already been set up and used, Android often refuses device owner installation even after accounts are removed. In that case the phone usually needs a **factory reset** first, and SoberAdmin must be installed before any Google account is added back.
 
-A factory reset erases everything on the phone. Back up contacts with Nepsis first (Nepsis restores them afterward), and back up photos and anything else separately before resetting.
+A factory reset erases everything on the phone. Nepsis does not back anything up for you — make sure your contacts, photos, and anything else you care about are synced to a cloud account before you reset. Contacts stored in a Google account come back on their own once you sign in again.

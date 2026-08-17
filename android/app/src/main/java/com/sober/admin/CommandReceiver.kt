@@ -20,8 +20,7 @@ class CommandReceiver : BroadcastReceiver() {
      * wrote was readable by anyone with USB access.
      *
      * The app's external files directory is reachable by the shell user on every supported API
-     * level and needs no storage permission. IMPORT_CONTACTS already used it for the inbound
-     * direction; this is the same channel in reverse. Callers delete their file once read.
+     * level and needs no storage permission. Callers delete their file once read.
      *
      * The cacheDir fallback is for the case where external storage is unavailable, which does
      * not happen on a device with emulated storage. It keeps the failure a readable timeout on
@@ -106,39 +105,6 @@ class CommandReceiver : BroadcastReceiver() {
                         outFile.writeText(json)
                     } catch (e: Exception) {
                         outFile.writeText("""{"error":${escapeJson(e.toString())}}""")
-                    } finally {
-                        result.finish()
-                    }
-                }.start()
-            }
-            "com.sober.EXPORT_CONTACTS" -> {
-                val result = goAsync()
-                Thread {
-                    val outFile = exchangeFile(context, "sober_contacts.vcf")
-                    try {
-                        val manager = ContactsManager(context)
-                        manager.exportToVcf(outFile)
-                    } catch (e: Exception) {
-                        outFile.writeText("""{"error":${escapeJson(e.toString())}}""")
-                    } finally {
-                        result.finish()
-                    }
-                }.start()
-            }
-            "com.sober.IMPORT_CONTACTS" -> {
-                val result = goAsync()
-                Thread {
-                    val resultFile = exchangeFile(context, "sober_import_result.json")
-                    try {
-                        // Pushed here by the desktop before it sent this broadcast.
-                        val vcfFile = exchangeFile(context, "sober_contacts_restore.vcf")
-                        if (!vcfFile.exists()) throw Exception("source file not found: ${vcfFile.absolutePath}")
-                        val manager = ContactsManager(context)
-                        val count = manager.importFromVcf(vcfFile)
-                        vcfFile.delete()
-                        resultFile.writeText("""{"success":true,"count":$count}""")
-                    } catch (e: Exception) {
-                        resultFile.writeText("""{"error":${escapeJson(e.toString())}}""")
                     } finally {
                         result.finish()
                     }

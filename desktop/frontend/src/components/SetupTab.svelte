@@ -3,14 +3,10 @@
   import {
     getGoogleAccountCount,
     openAccountSettings,
-    exportContactsToDesktop,
-    getContactsBackupInfo,
     runInstall,
     runReset,
-    importContactsFromBackup,
     onResetStep,
   } from "../lib/wails";
-  import type { ContactsBackupInfo } from "../lib/wails";
   // @ts-ignore
   import { Quit } from "../../wailsjs/runtime/runtime";
 
@@ -22,8 +18,7 @@
   // ── Wizard state (setup mode) ───────────────────────────────────────────
   type WizardStep =
     | "detect"
-    | "backup-consent"
-    | "backing-up"
+    | "backup-reminder"
     | "guide-removal"
     | "ready-to-install"
     | "installing"
@@ -32,23 +27,15 @@
 
   let wizardStep: WizardStep = "detect";
   let accountCount = 0;
-  let backupPath = "";
   let errorMessage = "";
   let pollInterval: ReturnType<typeof setInterval> | null = null;
   let disconnectedDuringPoll = false;
   let isDetecting = false; // guard against re-entrant detectAccounts() calls
 
   // ── Reset state (post-setup mode) ───────────────────────────────────────
-  type ResetState =
-    | "idle"
-    | "confirm"
-    | "progress"
-    | "restore-prompt"
-    | "restoring"
-    | "choose-next";
+  type ResetState = "idle" | "confirm" | "progress" | "choose-next";
   let resetState: ResetState = "idle";
   let resetError = "";
-  let backupInfo: ContactsBackupInfo | null = null;
   let confirmInput = "";
   let resetSteps: {
     label: string;
@@ -71,8 +58,7 @@
     }
     const stepLabels: Record<WizardStep, string> = {
       detect: "Checking device accounts…",
-      "backup-consent": "Step 1 · Back up your contacts",
-      "backing-up": "Backing up contacts…",
+      "backup-reminder": "Step 1 · Back up your data",
       "guide-removal": "Step 2 · Remove Google accounts",
       "ready-to-install": "Step 3 · Ready to install",
       installing: "Installing SoberAdmin…",
@@ -117,10 +103,10 @@
     try {
       accountCount = await getGoogleAccountCount();
       if (accountCount === 0) {
-        // No accounts — skip backup and account-removal steps, go to install prompt.
+        // No accounts — skip the reminder and account-removal steps entirely.
         wizardStep = "ready-to-install";
       } else {
-        wizardStep = "backup-consent";
+        wizardStep = "backup-reminder";
       }
     } catch (e: any) {
       // Ignore — phone may have disconnected; reactive block will handle reconnect
@@ -129,23 +115,10 @@
     }
   }
 
-  async function skipBackupAndProceed() {
+  function proceedToAccountRemoval() {
     wizardStep = "guide-removal";
     startPoll();
     openAccountSettings().catch(() => {});
-  }
-
-  async function doBackup() {
-    wizardStep = "backing-up";
-    try {
-      backupPath = await exportContactsToDesktop();
-      wizardStep = "guide-removal";
-      startPoll();
-      openAccountSettings().catch(() => {});
-    } catch (e: any) {
-      errorMessage = e?.message ?? String(e);
-      wizardStep = "error";
-    }
   }
 
   function startPoll() {
@@ -215,31 +188,12 @@
     try {
       await runReset();
       off();
-      backupInfo = await getContactsBackupInfo();
-      if (backupInfo) {
-        resetState = "restore-prompt";
-      } else {
-        resetState = "choose-next";
-      }
+      resetState = "choose-next";
     } catch (e: any) {
       off();
       resetError = e?.message ?? String(e);
       resetState = "idle";
     }
-  }
-
-  async function doRestore() {
-    resetState = "restoring";
-    try {
-      await importContactsFromBackup();
-    } catch {
-      // Non-fatal — contacts restore is best-effort
-    }
-    resetState = "choose-next";
-  }
-
-  function skipRestore() {
-    resetState = "choose-next";
   }
 
   function restartWizard() {
@@ -358,24 +312,6 @@
           {/each}
         </ul>
       </div>
-    {:else if resetState === "restore-prompt"}
-      <div class="banner info">
-        <p>
-          Accountability Mode removed. We have a contacts backup from <strong
-            >{backupInfo?.date}</strong
-          >.
-        </p>
-        <p class="hint">Restore it to your phone?</p>
-        <div class="button-row">
-          <button class="primary" on:click={doRestore}>Restore contacts</button>
-          <button class="secondary" on:click={skipRestore}>Skip</button>
-        </div>
-      </div>
-    {:else if resetState === "restoring"}
-      <div class="progress">
-        <div class="spinner"></div>
-        <p>Restoring contacts…</p>
-      </div>
     {:else if resetState === "choose-next"}
       <div class="wizard-step">
         <p class="step-lead">
@@ -415,7 +351,6 @@
                   Requires a USB cable and computer to make changes — adding
                   friction between you and impulsive decisions
                 </li>
-                <li>Backs up your contacts to this computer at your request</li>
               </ul>
               <p><strong>What Sober cannot do:</strong></p>
               <ul>
@@ -424,40 +359,46 @@
                 <li>Track your location</li>
                 <li>Access your passwords or accounts</li>
                 <li>
-                  Send any data to a server — it works entirely offline, no
-                  account required
+                  Send your data anywhere — there is no Nepsis account and no
+                  Nepsis server
                 </li>
               </ul>
+              <p class="hint">
+                One exception worth naming: with the Distraction Filter on, the
+                phone's DNS lookups are answered on the device and anything not
+                blocked is passed to Cloudflare's public resolver (1.1.1.1).
+                That is how the filter works, and it is the same kind of lookup
+                your phone already makes — but it does mean the filter is not
+                strictly offline.
+              </p>
             </div>
           </details>
         </div>
       {/if}
-    {:else if wizardStep === "backup-consent"}
+    {:else if wizardStep === "backup-reminder"}
       <div class="wizard-step">
         <p class="step-lead">
-          Before you remove your Google accounts, we can save a backup of your
-          contacts to this computer.
+          Before you go further, make sure your contacts, photos, and anything
+          else you care about are backed up to a cloud account.
         </p>
         <div class="info-box">
-          This file stays on your computer only and is never uploaded anywhere.
-        </div>
-        <div class="button-col">
-          <button class="primary" on:click={doBackup}
-            >Save backup and continue</button
-          >
-          <button class="secondary" on:click={skipBackupAndProceed}
-            >Skip — I'll take my chances</button
-          >
+          Nepsis cannot do this for you. Check that syncing is on — on most
+          phones that is <strong
+            >Settings › Accounts › Google › Account sync</strong
+          > — before you remove the account in the next step.
         </div>
         <p class="hint">
-          Skipping means if you accidentally tap "Remove data" during account
-          removal, your local contacts won't be recoverable.
+          Two reasons this matters. Removing a Google account can offer to
+          delete its synced data from the phone, and if setup fails on your
+          device the fallback is a factory reset, which erases everything.
+          Contacts that live in your account come back on their own once you
+          sign back in.
         </p>
-      </div>
-    {:else if wizardStep === "backing-up"}
-      <div class="progress">
-        <div class="spinner"></div>
-        <p>Saving contacts backup…</p>
+        <div class="button-col">
+          <button class="primary" on:click={proceedToAccountRemoval}
+            >My data is backed up — continue</button
+          >
+        </div>
       </div>
     {:else if wizardStep === "guide-removal"}
       <div class="wizard-step">
@@ -476,10 +417,9 @@
 
           <div class="warn-box">
             <strong>When prompted on your phone:</strong> tap
-            <strong>Remove account</strong>.
-            {backupPath
-              ? " Your contacts are backed up to this computer."
-              : " Your contacts stored on the phone will not be deleted."}
+            <strong>Remove account</strong>. If the phone offers to delete the
+            account's synced data, that data stays in your Google account and
+            returns when you sign back in.
           </div>
 
           <button
@@ -494,10 +434,6 @@
             Waiting… {accountCount}
             {accountCount === 1 ? "account" : "accounts"} remaining
           </div>
-
-          {#if backupPath}
-            <p class="hint">Contacts backup saved to: {backupPath}</p>
-          {/if}
         {/if}
       </div>
     {:else if wizardStep === "ready-to-install"}
@@ -761,11 +697,6 @@
   .banner p {
     margin-bottom: 6px;
   }
-  .banner .hint {
-    color: var(--text-muted);
-    font-size: 13px;
-  }
-
   .confirm-input {
     width: 100%;
     margin: 8px 0;

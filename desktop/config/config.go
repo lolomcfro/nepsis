@@ -8,8 +8,7 @@ import (
 
 // Config persists state across app launches.
 type Config struct {
-	SetupMode          string `json:"setup_mode"`           // "device_owner" | "direct_adb"
-	ContactsBackupPath string `json:"contacts_backup_path"` // absolute path or ""
+	SetupMode string `json:"setup_mode"` // "device_owner" | "direct_adb"
 }
 
 func configPath() (string, error) {
