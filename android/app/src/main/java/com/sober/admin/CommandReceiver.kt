@@ -20,8 +20,7 @@ class CommandReceiver : BroadcastReceiver() {
      * wrote was readable by anyone with USB access.
      *
      * The app's external files directory is reachable by the shell user on every supported API
-     * level and needs no storage permission. IMPORT_CONTACTS already used it for the inbound
-     * direction; this is the same channel in reverse. Callers delete their file once read.
+     * level and needs no storage permission. Callers delete their file once read.
      *
      * The cacheDir fallback is for the case where external storage is unavailable, which does
      * not happen on a device with emulated storage. It keeps the failure a readable timeout on

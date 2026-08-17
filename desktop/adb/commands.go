@@ -14,8 +14,7 @@ import (
 //
 // Commands that return a collection cannot use the broadcast result — `am broadcast` always
 // prints "result=0" and resultData only carries scalars — so the admin writes the payload to
-// a file here and the desktop reads it back. Contacts import goes the other way, pushed to
-// the same directory.
+// a file here and the desktop reads it back.
 //
 // This used to be the admin's private cache dir, read with `adb run-as`. run-as only works on
 // a debuggable build, so that arrangement was the reason the release APK shipped debuggable —
