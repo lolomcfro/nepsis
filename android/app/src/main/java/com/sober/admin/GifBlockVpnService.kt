@@ -198,7 +198,7 @@ class GifBlockVpnService : VpnService() {
         if (version == 6) {
             // Only the blocked IPv6 prefix is routed into the tun, so any v6 packet here is
             // destined for a sinkholed host (Signal content proxy). Drop it.
-            Log.i(TAG, "BLOCK ip6 (contentproxy)")
+            if (BuildConfig.LOG_DNS_QUERIES) Log.i(TAG, "BLOCK ip6 (contentproxy)")
             return
         }
         if (version != 4) return
@@ -206,7 +206,7 @@ class GifBlockVpnService : VpnService() {
         val dstIp4 = packet.copyOfRange(16, 20)
         if (isBlockedIpv4(dstIp4)) {
             // Cached-IP host that skipped DNS (e.g. Signal content proxy). Drop, don't forward.
-            Log.i(TAG, "BLOCK ip ${ipv4Str(dstIp4)} (contentproxy)")
+            if (BuildConfig.LOG_DNS_QUERIES) Log.i(TAG, "BLOCK ip ${ipv4Str(dstIp4)} (contentproxy)")
             return
         }
         val ihl = (packet[0].toInt() and 0x0F) * 4
@@ -224,11 +224,17 @@ class GifBlockVpnService : VpnService() {
 
         val qname = parseQName(dnsPayload)
         val blocked = qname != null && isBlocked(qname)
-        // Log EVERY lookup with its decision. On a debuggable build this makes
+        // Debug builds log EVERY lookup with its decision, which makes
         // `adb logcat -s GifBlockVpn` a discovery tool: open an app's GIF picker and watch
         // which hosts it resolves, then add any GIF-related base domain from the desktop UI.
         // (Suffix matching means you only need the base domain, not each subdomain.)
-        if (qname != null) Log.i(TAG, (if (blocked) "BLOCK " else "allow ") + qname)
+        //
+        // Release builds must not do this. Logging every resolved hostname is a running
+        // record of browsing activity, and the release build is debuggable, so anyone with
+        // USB access could read it back. An accountability tool that quietly keeps a
+        // browsing log is the exact thing we are trying not to be — and the Device Owner
+        // description in strings.xml now promises we do not.
+        if (BuildConfig.LOG_DNS_QUERIES && qname != null) Log.i(TAG, (if (blocked) "BLOCK " else "allow ") + qname)
         if (blocked) {
             val response = buildNxDomain(dnsPayload)
             // Reflect: response comes FROM the resolver we queried TO the client.

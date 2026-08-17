@@ -8,14 +8,28 @@
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <uses-permission android:name="android.permission.WRITE_CONTACTS"/>
 
+    <!--
+        A nameless, iconless app holding READ_CONTACTS, QUERY_ALL_PACKAGES and a
+        VpnService is the textbook stalkerware signature, and it is what Play
+        Protect's heuristics look for. Nepsis has no server and exfiltrates
+        nothing, so presenting as covert software cost us reputation we had no
+        reason to spend. The label and icon are real; keep them that way.
+
+        Note this does not put Nepsis in the app drawer — there is no activity
+        with a LAUNCHER intent-filter. It only makes the app identifiable where
+        it already surfaces: Settings, permission dialogs, and the always-on VPN
+        notification.
+    -->
     <application
         android:allowBackup="false"
-        android:icon="@null"
-        android:label="@null">
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name">
 
         <receiver
             android:name=".AdminReceiver"
             android:exported="true"
+            android:label="@string/admin_label"
+            android:description="@string/admin_description"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
             <meta-data
                 android:name="android.app.device_admin"
