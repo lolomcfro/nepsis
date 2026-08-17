@@ -18,6 +18,9 @@ on:
       - 'android/app/src/**'
       - 'android/app/build.gradle'
       - 'android/app/proguard-rules.pro'
+  # Manual trigger, for repairing main after a run failed partway: the admin's source
+  # has changed but the version and embedded APK were left behind.
+  workflow_dispatch:
 
 # One bump at a time. Two merges landing together would otherwise both read the same
 # versionCode and the second push would be rejected as non-fast-forward.
@@ -118,4 +121,22 @@ jobs:
           decide whether to push an update, and the APK has to carry the same number."
           # Pushed with GITHUB_TOKEN, which by design does not trigger workflows — so
           # this commit cannot set the job off again even though it edits build.gradle.
-          git push origin HEAD:main
+          #
+          # Retried on top of whatever landed meanwhile. The concurrency group only
+          # serialises this workflow against itself; a person merging a PR during the
+          # couple of minutes the APK takes to build moves main underneath us, and the
+          # push is then rejected as non-fast-forward. That is not a conflict worth
+          # failing on — nothing else is allowed to touch these files, since CI rejects
+          # a PR that edits versionCode or BundledAdminVersion.
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt) — main moved, replaying the bump on top"
+            if ! git pull --rebase origin main; then
+              echo "::error::The bump could not be replayed onto main. Something else changed the same files; resolve it by hand."
+              exit 1
+            fi
+          done
+          echo "::error::Could not push the bump after 3 attempts."
+          exit 1
