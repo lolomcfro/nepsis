@@ -27,9 +27,8 @@ func (s systemAdb) Run(args ...string) (string, error) {
 	out, err := exec.Command("adb", args...).CombinedOutput()
 	s.t.Logf("adb %s -> %v", strings.Join(args, " "), err)
 	if err != nil {
-		// Must fold the output into the error exactly as adb.Runner.Run does. The
-		// restriction is only identifiable from that text — a bare "exit status 1"
-		// carries nothing to match on, and the lift would never fire.
+		// Folds the output into the error exactly as adb.Runner.Run does, so a failure
+		// here reads the same as it would in the app rather than a bare "exit status 1".
 		return "", fmt.Errorf("adb %s: %w\n%s", strings.Join(args, " "), err, out)
 	}
 	return strings.TrimSpace(string(out)), nil

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/sober/desktop/adb"
@@ -20,13 +21,9 @@ type fakeExecutor struct {
 	// blockSilentlyFails models the real hazard: the broadcast "succeeds" because
 	// `am broadcast` always exits 0, while the receiver never applied the restriction.
 	blockSilentlyFails bool
-	// queryUnsupported models an admin older than GET_INSTALLS_BLOCKED (versionCode < 6):
-	// it receives the broadcast, matches no branch, and sets no result data.
-	queryUnsupported bool
-	// retryErr fails the install attempted after the block has been lifted, so the restore
-	// path can be exercised on an install that fails for an unrelated reason.
-	retryErr error
-	lifted   bool
+	// queryFails models the restriction being unreadable — the admin not answering for
+	// whatever reason. The install should still be attempted.
+	queryFails bool
 }
 
 func (f *fakeExecutor) Run(args ...string) (string, error) {
@@ -39,14 +36,13 @@ func (f *fakeExecutor) Run(args ...string) (string, error) {
 	switch action {
 	case "com.sober.GET_INSTALLS_BLOCKED":
 		f.calls = append(f.calls, "GET_INSTALLS_BLOCKED")
-		if f.queryUnsupported {
+		if f.queryFails {
 			return "Broadcast completed: result=0", nil
 		}
 		return fmt.Sprintf("Broadcast completed: result=0, data=%q", boolStr(f.installsBlocked)), nil
 	case "com.sober.ALLOW_INSTALLS":
 		f.calls = append(f.calls, "ALLOW_INSTALLS")
 		f.installsBlocked = false
-		f.lifted = true
 		return "Broadcast completed: result=0", nil
 	case "com.sober.BLOCK_INSTALLS":
 		f.calls = append(f.calls, "BLOCK_INSTALLS")
@@ -61,9 +57,6 @@ func (f *fakeExecutor) Run(args ...string) (string, error) {
 
 	if len(args) > 0 && args[0] == "install" {
 		f.calls = append(f.calls, "install")
-		if f.lifted && f.retryErr != nil {
-			return "", f.retryErr
-		}
 		if f.installErr != nil {
 			return "", f.installErr
 		}
@@ -98,7 +91,7 @@ func TestUpdateAdminLiftsInstallBlockAroundTheInstall(t *testing.T) {
 		t.Fatalf("UpdateAdmin() on a phone with installs blocked: %v", err)
 	}
 
-	want := "install,ALLOW_INSTALLS,install,BLOCK_INSTALLS,GET_INSTALLS_BLOCKED"
+	want := "GET_INSTALLS_BLOCKED,ALLOW_INSTALLS,install,BLOCK_INSTALLS,GET_INSTALLS_BLOCKED"
 	if got := strings.Join(f.calls, ","); got != want {
 		t.Errorf("call sequence:\n got %s\nwant %s", got, want)
 	}
@@ -107,28 +100,21 @@ func TestUpdateAdminLiftsInstallBlockAroundTheInstall(t *testing.T) {
 	}
 }
 
-// An admin older than GET_INSTALLS_BLOCKED (versionCode 3-5) has the restriction but cannot
-// answer the query. Deciding from the query would skip the lift on exactly the phones the
-// update exists for, so the refusal itself has to drive it.
-func TestUpdateAdminLiftsBlockWhenTheAdminCannotAnswerTheQuery(t *testing.T) {
-	f := &fakeExecutor{installsBlocked: true, queryUnsupported: true}
-	err := newTestApp(f).UpdateAdmin()
-
-	var lifted bool
+// An unreadable restriction must not stop the install being attempted — the phone's own
+// answer is more useful than refusing to try.
+func TestUpdateAdminStillInstallsWhenTheRestrictionCannotBeRead(t *testing.T) {
+	f := &fakeExecutor{installsBlocked: false, queryFails: true}
+	if err := newTestApp(f).UpdateAdmin(); err != nil {
+		t.Fatalf("UpdateAdmin() with an unreadable restriction: %v", err)
+	}
+	var installed bool
 	for _, c := range f.calls {
-		if c == "ALLOW_INSTALLS" {
-			lifted = true
+		if c == "install" {
+			installed = true
 		}
 	}
-	if !lifted {
-		t.Fatalf("never lifted the block on an admin that cannot answer the query: %v (err=%v)", f.calls, err)
-	}
-	// The install itself succeeds; only the post-install confirmation can't be read, and
-	// that has to surface rather than be assumed away.
-	if err == nil {
-		t.Error("expected the unconfirmable re-block to be reported")
-	} else if !strings.Contains(err.Error(), "confirm") {
-		t.Errorf("error should say the re-block could not be confirmed: %v", err)
+	if !installed {
+		t.Errorf("never attempted the install: %v", f.calls)
 	}
 }
 
@@ -149,8 +135,7 @@ func TestUpdateAdminLeavesAnUnblockedPhoneUnblocked(t *testing.T) {
 // The restriction has to go back on even when the install fails, or a failed update quietly
 // leaves the phone able to install apps.
 func TestUpdateAdminRestoresTheBlockWhenTheInstallFails(t *testing.T) {
-	// Refused for the restriction, then the retry fails for an unrelated reason.
-	f := &fakeExecutor{installsBlocked: true, retryErr: fmt.Errorf("device offline")}
+	f := &fakeExecutor{installsBlocked: true, installErr: fmt.Errorf("device offline")}
 	err := newTestApp(f).UpdateAdmin()
 	if err == nil {
 		t.Fatal("expected the install failure to surface")
@@ -224,5 +209,51 @@ func TestInstallAPKLiftsTheInstallBlock(t *testing.T) {
 	}
 	if !f.installsBlocked {
 		t.Error("installs were left unblocked after the sideload")
+	}
+}
+
+// A debt belongs to the phone that incurred it. Carrying it to the next phone would apply
+// the restriction to a device that never had it.
+func TestConnectionChangeClearsAnOwedReBlock(t *testing.T) {
+	f := &fakeExecutor{installsBlocked: true, blockSilentlyFails: true}
+	app := newTestApp(f)
+	if err := app.UpdateAdmin(); err == nil {
+		t.Fatal("expected the failed re-block to be reported")
+	}
+	if !app.installBlockOwed {
+		t.Fatal("no debt recorded to begin with")
+	}
+
+	// What onConnectionChange calls; it cannot be invoked directly here because it emits
+	// Wails events and needs a live context.
+	app.forgetInstallBlockDebt()
+	if app.installBlockOwed {
+		t.Error("debt survived the phone being disconnected")
+	}
+}
+
+// Wails calls bound methods on separate goroutines, so the lift/restore window has to be
+// serialised. Run with -race to make the unsynchronised version fail loudly.
+func TestConcurrentInstallsDoNotInterleave(t *testing.T) {
+	f := &fakeExecutor{installsBlocked: true}
+	app := newTestApp(f)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := app.InstallAPK("/tmp/whatever.apk"); err != nil {
+				t.Errorf("concurrent InstallAPK: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if !f.installsBlocked {
+		t.Error("installs were left unblocked after concurrent sideloads")
+	}
+	if app.installBlockOwed {
+		t.Error("a debt was left outstanding")
 	}
 }

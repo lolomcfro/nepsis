@@ -7,9 +7,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sober/desktop/adb"
@@ -28,9 +28,14 @@ type App struct {
 	connected bool
 	serial    string
 
+	// installMu serialises the lift/restore window around installs — see
+	// withInstallsAllowed. It also guards installBlockOwed, which two bound methods on
+	// separate goroutines would otherwise read and write concurrently.
+	installMu sync.Mutex
 	// Set when an install lifted DISALLOW_INSTALL_APPS and could not put it back, so the
-	// next install attempt restores it before doing anything else. In memory only: a
-	// restart loses it, and the phone is then left open until something re-blocks it.
+	// next install restores it before doing anything else. In memory only, and cleared
+	// when the phone changes: a debt belongs to the device that incurred it, and settling
+	// it against a different phone would restrict one the user never asked to restrict.
 	installBlockOwed bool
 }
 
@@ -72,6 +77,7 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) onConnectionChange(connected bool, serial string) {
 	a.connected = connected
 	a.serial = serial
+	a.forgetInstallBlockDebt()
 	wailsruntime.EventsEmit(a.ctx, "connection:change", map[string]interface{}{
 		"connected": connected,
 		"serial":    serial,
@@ -79,6 +85,18 @@ func (a *App) onConnectionChange(connected bool, serial string) {
 	if connected {
 		go a.maybeUpdateAdmin()
 	}
+}
+
+// forgetInstallBlockDebt drops any owed re-block, because it belonged to the phone that
+// just went away. Carrying it over would apply DISALLOW_INSTALL_APPS to whatever is
+// plugged in next, which may never have been restricted at all.
+//
+// Separate from onConnectionChange only so it can be tested — that emits Wails events and
+// needs a live context.
+func (a *App) forgetInstallBlockDebt() {
+	a.installMu.Lock()
+	defer a.installMu.Unlock()
+	a.installBlockOwed = false
 }
 
 func (a *App) maybeUpdateAdmin() {
@@ -92,47 +110,43 @@ func (a *App) maybeUpdateAdmin() {
 	})
 }
 
-// installBlockedRe matches the phone refusing an install because DISALLOW_INSTALL_APPS is
-// set. Both spellings occur: the framework's SecurityException text surfaces through
-// `adb install`'s output, and the package installer's own failure code appears when the
-// session is created rather than executed.
-var installBlockedRe = regexp.MustCompile(`User restriction prevents installing|INSTALL_FAILED_USER_RESTRICTED`)
-
-// withInstallsAllowed runs an install, lifting DISALLOW_INSTALL_APPS around it if the phone
-// refuses for that reason, and putting the restriction back afterwards.
+// withInstallsAllowed runs an install, lifting DISALLOW_INSTALL_APPS around it when the
+// phone has that restriction set, and putting it back afterwards.
 //
-// Setup applies that restriction to every phone, and it refuses `adb install` as well as
-// Play Store installs. Without this, every install path fails on every phone Nepsis has
-// configured — including the admin auto-update, which is the only channel a non-technical
-// user has for receiving a fix.
+// Setup applies the restriction to every phone, and it refuses `adb install` as well as
+// Play Store installs — "SecurityException: User restriction prevents installing".
+// Without this, every install path fails on every phone Nepsis has configured, including
+// the admin update, which is the only channel a user has for receiving a fix.
 //
-// The decision is driven by the phone's actual refusal rather than by reading
-// GET_INSTALLS_BLOCKED first. That query only exists from admin versionCode 6, while the
-// restriction has been applied since versionCode 3, and CommandReceiver's `when` has no
-// else branch — so on an admin in that range the query fails while the restriction is very
-// much set. Reading first would skip the lift on exactly the old admins this exists to
-// update. Refusing to install is something every version does identically.
+// Serialised: Wails runs each bound method on its own goroutine, so a sideload and an
+// admin update can otherwise interleave — one call's restore would re-apply the
+// restriction while the other's install is still in flight, failing it with the very
+// error this exists to prevent.
 //
 // Named return so the deferred restore can report its own failure: leaving a phone able to
 // install apps is worse than a failed install, and it must not pass silently.
 func (a *App) withInstallsAllowed(install func() error) (err error) {
-	// A previous run may have lifted the block and failed to put it back. Restoring it
-	// matters more than whatever we were asked to do, and doing it here stops a retry from
-	// quietly normalising a phone that is still open — on the second attempt the install
-	// would simply succeed, and the phone would stay unblocked with nothing left to report.
+	a.installMu.Lock()
+	defer a.installMu.Unlock()
+
+	// A previous attempt may have lifted the block and failed to put it back. Settle that
+	// first, or this attempt would find the phone unblocked, install cleanly, report
+	// success, and leave the restriction off for good with nothing left to signal it.
 	if a.installBlockOwed {
 		if rerr := a.restoreInstallBlock(); rerr != nil {
 			return rerr
 		}
 	}
 
-	err = install()
-	if err == nil || !installBlockedRe.MatchString(err.Error()) {
-		return err
+	// If the restriction cannot be read, just try the install and let it report whatever
+	// the phone says. Guessing at the state is what this whole area keeps getting wrong.
+	blocked, readErr := a.commands.GetInstallsBlocked()
+	if readErr != nil || !blocked {
+		return install()
 	}
 
 	if aerr := a.commands.AllowInstalls(); aerr != nil {
-		return fmt.Errorf("the phone blocked the install and the block could not be lifted: %w", aerr)
+		return fmt.Errorf("the install block could not be lifted: %w", aerr)
 	}
 	a.installBlockOwed = true
 	defer func() {
@@ -479,9 +493,17 @@ func (a *App) RunInstall() error {
 		return fmt.Errorf("write APK: %w", err)
 	}
 	tmp.Close()
-	// Bracketed too: setup is re-runnable, and on a phone that still has restrictions from
-	// a previous run this install is refused exactly as the admin update was.
-	if err := a.withInstallsAllowed(func() error { return a.commands.InstallAPK(tmp.Name()) }); err != nil {
+	// Setup is re-runnable, and on a phone that still has restrictions from a previous run
+	// this install is refused exactly as the admin update was. Lift the block first — but
+	// deliberately not via withInstallsAllowed, because its restore step must not be able
+	// to abort setup: failing between here and SetDeviceOwner would leave the phone with
+	// the admin installed and no Device Owner, reported as an install failure. Nothing
+	// needs restoring anyway, since ApplyRestrictions below re-applies the block.
+	//
+	// The error is ignored on purpose: on a phone with no admin yet there is no receiver
+	// to answer, which is the normal first-run case rather than a problem.
+	_ = a.commands.AllowInstalls()
+	if err := a.commands.InstallAPK(tmp.Name()); err != nil {
 		return fmt.Errorf("install SoberAdmin: %w", err)
 	}
 	if err := a.commands.SetDeviceOwner(); err != nil {
