@@ -72,6 +72,7 @@ func (a *App) onConnectionChange(connected bool, serial string) {
 	})
 	if connected {
 		go a.maybeUpdateAdmin()
+		go a.commands.RemoveLegacyContactFiles()
 	}
 }
 

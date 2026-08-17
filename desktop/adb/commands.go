@@ -32,6 +32,29 @@ func exchangePath(name string) string {
 	return exchangeDir + "/" + name
 }
 
+// legacyContactFiles are exchange files left behind by the contacts backup feature, which
+// has since been removed.
+//
+// Both held the user's address book in plaintext, and neither was reliably cleaned up:
+// the import handler deleted its VCF only after a successful parse, so any failure
+// mid-import stranded it, and the export file survived whenever the desktop's 15s poll
+// gave up before the admin finished writing. Now that both sides of that feature are
+// gone, nothing would ever remove them — and exchangeDir is deliberately readable by
+// anyone with adb shell.
+var legacyContactFiles = []string{
+	"sober_contacts.vcf",
+	"sober_contacts_restore.vcf",
+}
+
+// RemoveLegacyContactFiles deletes any address-book files stranded on the phone by the
+// removed contacts backup feature. Best effort: it runs on connect, and a phone that
+// never used the feature simply has nothing to delete.
+func (c *Commands) RemoveLegacyContactFiles() {
+	for _, name := range legacyContactFiles {
+		_, _ = c.runner.Run("shell", "rm", "-f", exchangePath(name))
+	}
+}
+
 // knownStores lists package names of known app stores.
 var knownStores = []string{
 	"com.android.vending",             // Google Play Store

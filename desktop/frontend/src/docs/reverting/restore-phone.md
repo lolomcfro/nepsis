@@ -23,7 +23,7 @@ Nepsis does not store a copy of anything from your phone, so there is nothing fo
 
 After the reset, SoberAdmin is still installed as an ordinary app. Because it's no longer Device Owner, you can now uninstall it the normal way:
 
-**Settings → Apps → SoberAdmin → Uninstall**
+**Settings → Apps → Nepsis → Uninstall**
 
 Then sign back into your Google account(s) under **Settings → Accounts**.
 

@@ -359,10 +359,18 @@
                 <li>Track your location</li>
                 <li>Access your passwords or accounts</li>
                 <li>
-                  Send any data to a server — it works entirely offline, no
-                  account required
+                  Send your data anywhere — there is no Nepsis account and no
+                  Nepsis server
                 </li>
               </ul>
+              <p class="hint">
+                One exception worth naming: with the Distraction Filter on, the
+                phone's DNS lookups are answered on the device and anything not
+                blocked is passed to Cloudflare's public resolver (1.1.1.1).
+                That is how the filter works, and it is the same kind of lookup
+                your phone already makes — but it does mean the filter is not
+                strictly offline.
+              </p>
             </div>
           </details>
         </div>
@@ -689,11 +697,6 @@
   .banner p {
     margin-bottom: 6px;
   }
-  .banner .hint {
-    color: var(--text-muted);
-    font-size: 13px;
-  }
-
   .confirm-input {
     width: 100%;
     margin: 8px 0;
