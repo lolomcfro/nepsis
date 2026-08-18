@@ -1,6 +1,6 @@
 # GrapheneOS
 
-Nepsis works on GrapheneOS. It is a version of Android, and everything Nepsis relies on — device owner, app hiding, the Distraction Filter, contacts backup — is standard Android, not a Google feature.
+Nepsis works on GrapheneOS. It is a version of Android, and everything Nepsis relies on — device owner, app hiding, the Distraction Filter — is standard Android, not a Google feature.
 
 A few things differ from a stock phone. Handle them before starting Setup and the rest is the same.
 
@@ -26,7 +26,7 @@ On a phone that has already been set up and used, Android often refuses device o
 
 This is easier on GrapheneOS than most phones, since you already have the tools to reflash. Install SoberAdmin first, then restore your apps and accounts.
 
-A factory reset erases everything. Back up contacts with Nepsis first — it restores them afterwards — and back up photos and anything else separately.
+A factory reset erases everything. Nepsis does not back anything up for you, so make sure your contacts, photos, and anything else you care about are synced to an account you can sign back into first.
 
 ## What this does not stop
 

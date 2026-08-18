@@ -1,6 +1,5 @@
 package com.sober.admin
 
-import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -147,19 +146,5 @@ class PolicyManagerTest {
     fun `applyRestrictions does not block user creation`() {
         policyManager.applyRestrictions()
         verify(dpm, never()).addUserRestriction(eq(admin), eq(UserManager.DISALLOW_ADD_USER))
-    }
-
-    @Test
-    fun `ensureContactsPermissions grants both contacts permissions to itself`() {
-        whenever(context.packageName).thenReturn("com.sober.admin")
-        policyManager.ensureContactsPermissions()
-        for (permission in listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)) {
-            verify(dpm).setPermissionGrantState(
-                eq(admin),
-                eq("com.sober.admin"),
-                eq(permission),
-                eq(DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED),
-            )
-        }
     }
 }

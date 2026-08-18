@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Shield mark for the adaptive icon.
+
+    108x108 is the adaptive-icon viewport; the launcher may mask anything outside
+    the centre 66dp, so the artwork is kept inside a radius of ~26 from (54,54).
+
+    Deliberately not an eye, a magnifier, or a radar sweep — surveillance imagery
+    would work against the whole point of giving this app a visible identity.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,31 L75,39.5 L75,55 C75,67.5 66,76 54,80 C42,76 33,67.5 33,55 L33,39.5 Z" />
+</vector>

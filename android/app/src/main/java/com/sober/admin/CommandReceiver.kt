@@ -10,6 +10,27 @@ import java.io.File
 class CommandReceiver : BroadcastReceiver() {
     private fun escapeJson(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+    /**
+     * Where this app and the desktop hand files to each other.
+     *
+     * `am broadcast` always prints `result=0` and resultData only carries scalars, so every
+     * command that returns a collection writes it to a file the desktop reads back over ADB.
+     * That file has to live somewhere `adb shell` can reach without `run-as` — `run-as` only
+     * works on a debuggable build, and shipping a debuggable release meant anything this app
+     * wrote was readable by anyone with USB access.
+     *
+     * The app's external files directory is reachable by the shell user on every supported API
+     * level and needs no storage permission. Callers delete their file once read.
+     *
+     * The cacheDir fallback is for the case where external storage is unavailable, which does
+     * not happen on a device with emulated storage. It keeps the failure a readable timeout on
+     * the desktop rather than an exception that skips goAsync().finish().
+     */
+    private fun exchangeFile(
+        context: Context,
+        name: String,
+    ): File = File(context.getExternalFilesDir(null) ?: context.cacheDir, name)
+
     override fun onReceive(
         context: Context,
         intent: Intent,
@@ -86,7 +107,7 @@ class CommandReceiver : BroadcastReceiver() {
                 // than resultData.
                 val result = goAsync()
                 Thread {
-                    val outFile = File(context.cacheDir, "sober_blocked_domains.json")
+                    val outFile = exchangeFile(context, "sober_blocked_domains.json")
                     try {
                         val json =
                             BlocklistStore(context).getDomains().sorted()
@@ -94,42 +115,6 @@ class CommandReceiver : BroadcastReceiver() {
                         outFile.writeText(json)
                     } catch (e: Exception) {
                         outFile.writeText("""{"error":${escapeJson(e.toString())}}""")
-                    } finally {
-                        result.finish()
-                    }
-                }.start()
-            }
-            "com.sober.EXPORT_CONTACTS" -> {
-                policyManager.ensureContactsPermissions()
-                val result = goAsync()
-                Thread {
-                    val outFile = File(context.cacheDir, "sober_contacts.vcf")
-                    try {
-                        val manager = ContactsManager(context)
-                        manager.exportToVcf(outFile)
-                    } catch (e: Exception) {
-                        outFile.writeText("""{"error":${escapeJson(e.toString())}}""")
-                    } finally {
-                        result.finish()
-                    }
-                }.start()
-            }
-            "com.sober.IMPORT_CONTACTS" -> {
-                policyManager.ensureContactsPermissions()
-                val result = goAsync()
-                Thread {
-                    val resultFile = File(context.cacheDir, "sober_import_result.json")
-                    try {
-                        // Use the app's external files directory — no storage permission required,
-                        // accessible to both ADB push and this app on all API levels (26+).
-                        val vcfFile = File(context.getExternalFilesDir(null), "sober_contacts_restore.vcf")
-                        if (!vcfFile.exists()) throw Exception("source file not found: ${vcfFile.absolutePath}")
-                        val manager = ContactsManager(context)
-                        val count = manager.importFromVcf(vcfFile)
-                        vcfFile.delete()
-                        resultFile.writeText("""{"success":true,"count":$count}""")
-                    } catch (e: Exception) {
-                        resultFile.writeText("""{"error":${escapeJson(e.toString())}}""")
                     } finally {
                         result.finish()
                     }
@@ -152,7 +137,7 @@ class CommandReceiver : BroadcastReceiver() {
             "com.sober.LIST_APPS" -> {
                 val result = goAsync()
                 Thread {
-                    val outFile = File(context.cacheDir, "sober_apps.json")
+                    val outFile = exchangeFile(context, "sober_apps.json")
                     try {
                         val lister = AppLister(context)
                         val json =

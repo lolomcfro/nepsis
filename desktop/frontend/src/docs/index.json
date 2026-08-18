@@ -29,11 +29,6 @@
           "id": "grapheneos",
           "title": "GrapheneOS",
           "file": "setup-guide/grapheneos.md"
-        },
-        {
-          "id": "backup",
-          "title": "Contacts Backup",
-          "file": "setup-guide/backup.md"
         }
       ]
     },

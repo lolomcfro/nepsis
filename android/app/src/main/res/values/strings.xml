@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nepsis</string>
+
+    <!--
+        Shown in Settings › Security › Device admin apps. This is the one screen
+        Android guarantees a Device Owner appears on, so it is where someone
+        inspecting their own phone is most likely to look first.
+
+        Say what the app does, not what it doesn't. Listing capabilities it was
+        never given ("cannot read your contacts, messages, or location") reads as
+        protesting too much and invites the suspicion it was meant to answer. The
+        permissions it requests are visible in Settings anyway.
+
+        The one negative worth keeping is the DNS record, because the filter is a
+        capability it does have and a reasonable person would wonder. That claim
+        holds only while GifBlockVpnService logs resolved hostnames under the
+        LOG_DNS_QUERIES build flag — remove the gate and this string becomes a lie.
+    -->
+    <string name="admin_label">Nepsis</string>
+    <string name="admin_description">Enforces the limits set up with the Nepsis app on your computer: hiding or removing apps, blocking new app installs, and filtering distracting websites. Nepsis has no account and no server, and does not keep a record of the sites you visit. To change or remove these limits, connect this phone to the computer running Nepsis.</string>
+</resources>

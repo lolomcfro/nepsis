@@ -4,7 +4,7 @@ Nepsis is a desktop control panel for locking down an Android phone. It installs
 
 ## For users
 
-Full usage documentation is built into the app. After launching Nepsis, open the **Docs** tab in the sidebar for guides on setup, app management, contacts backup, and troubleshooting.
+Full usage documentation is built into the app. After launching Nepsis, open the **Docs** tab in the sidebar for guides on setup, app management, and troubleshooting.
 
 ## Screenshots
 
@@ -73,7 +73,7 @@ then unplug and replug the phone.
 
 The phone must be running **Android 8.0 (Oreo) or newer**.
 
-> **Before you start:** installing SoberAdmin as Device Owner requires a phone with **no Google accounts signed in**. On a phone that's already in use, Android often only allows this right after a **factory reset**. Nepsis can back up the phone's contacts first (and restore them afterward), but a factory reset erases everything else on the phone — photos, messages, app data — so make sure anything you want to keep is backed up independently first.
+> **Before you start:** installing SoberAdmin as Device Owner requires a phone with **no Google accounts signed in**. On a phone that's already in use, Android often only allows this right after a **factory reset**. Nepsis does not back up or restore anything for you, and a factory reset erases everything on the phone — contacts, photos, messages, app data — so sync anything you want to keep to a cloud account first. Contacts held in a Google account come back on their own once you sign in again.
 
 ## Removing Nepsis and restoring the phone
 
@@ -81,13 +81,12 @@ Everything Nepsis does is reversible from the app — you do **not** need to fac
 
 1. Connect the phone to the computer and open Nepsis (same as setup: USB debugging on, tap **Allow** on the phone).
 2. In the **Setup** tab, click **Remove Accountability Mode**, type `RESET` to confirm, then click **Reset Everything**. This **un-hides every app**, **removes the app-install block**, **turns the Distraction Filter off**, and finally **removes SoberAdmin as Device Owner** — the phone is now unlocked. Everything but the last step needs Device Owner still in place, so if one of them fails the reset stops rather than continuing.
-3. If you backed up contacts during setup, Nepsis offers to restore them once the reset finishes.
-4. SoberAdmin is still installed as an ordinary app at this point. Uninstall it on the phone the normal way: **Settings → Apps → SoberAdmin → Uninstall** (this is only possible after step 2, because Device Owner apps can't be uninstalled).
-5. Sign back into your Google account(s) under **Settings → Accounts**.
+3. SoberAdmin is still installed as an ordinary app at this point. Uninstall it on the phone the normal way: **Settings → Apps → Nepsis → Uninstall** (this is only possible after step 2, because Device Owner apps can't be uninstalled).
+4. Sign back into your Google account(s) under **Settings → Accounts**. Contacts and anything else that syncs will come back on their own.
 
 One setting is not restored: if you used the Distraction Filter, it set **Private DNS** to _Automatic_ and Android does not report what it was before, so it cannot be put back automatically. Once SoberAdmin is uninstalled you can set it again under **Settings → Network & internet → Private DNS**. If you never chose a provider yourself, _Automatic_ is the stock default and there is nothing to undo.
 
-Otherwise the phone is as it was — minus anything a factory reset removed, if one was needed to install in the first place (contacts restored in step 3 are the exception).
+Otherwise the phone is as it was — minus anything a factory reset removed, if one was needed to install in the first place. Whatever was synced to your account returns with step 4.
 
 ## Project structure
 
@@ -172,7 +171,7 @@ Produces a single binary under `desktop/build/bin/`. The binary includes the Sve
 - **Device Owner** — SoberAdmin is installed as Android Device Owner, which prevents the user from uninstalling it from the phone.
 - **Embedded assets** — ADB binaries (Linux/macOS/Windows) and the APK are embedded in the Go binary via `go:embed` (`desktop/embed.go`). The correct platform binary is extracted to a temp dir at runtime.
 - **Phone as source of truth** — no local database. App state is queried fresh from the device on each connection.
-- **Signing** — release builds use the Android debug keystore. This is intentional: `debuggable true` is required for `adb run-as` access, which the contacts backup mechanism depends on.
+- **Signing** — release builds use the Android debug keystore. That is historical, not required: it used to pair with `debuggable true` for `adb run-as` access. Release builds are no longer debuggable, but the key must stay the same one every time — SoberAdmin is Device Owner and cannot be uninstalled, and `adb install -r` refuses a key change.
 
 ## Running tests
 

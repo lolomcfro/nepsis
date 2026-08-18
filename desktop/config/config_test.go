@@ -28,16 +28,12 @@ func TestLoadMissing(t *testing.T) {
 	if cfg.SetupMode != "device_owner" {
 		t.Errorf("expected default setup_mode=device_owner, got: %s", cfg.SetupMode)
 	}
-	if cfg.ContactsBackupPath != "" {
-		t.Errorf("expected empty contacts_backup_path, got: %s", cfg.ContactsBackupPath)
-	}
 }
 
 func TestSaveAndLoad(t *testing.T) {
 	isolateConfig(t)
 	cfg := &config.Config{
-		SetupMode:          "device_owner",
-		ContactsBackupPath: "/tmp/contacts-backup-20260315-143022.vcf",
+		SetupMode: "direct_adb",
 	}
 	if err := config.Save(cfg); err != nil {
 		t.Fatalf("Save error: %v", err)
@@ -48,9 +44,6 @@ func TestSaveAndLoad(t *testing.T) {
 	}
 	if loaded.SetupMode != cfg.SetupMode {
 		t.Errorf("setup_mode: want %q, got %q", cfg.SetupMode, loaded.SetupMode)
-	}
-	if loaded.ContactsBackupPath != cfg.ContactsBackupPath {
-		t.Errorf("contacts_backup_path: want %q, got %q", cfg.ContactsBackupPath, loaded.ContactsBackupPath)
 	}
 }
 

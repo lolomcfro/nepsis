@@ -12,8 +12,12 @@ android {
         applicationId "com.sober.admin"
         minSdk 26
         targetSdk 34
-        versionCode 11
+        versionCode 12
         versionName "1.9"
+
+        // Per-query DNS logging is a hostname-by-hostname record of browsing activity.
+        // Off unless a build explicitly turns it on; the debug build type does.
+        buildConfigField 'boolean', 'LOG_DNS_QUERIES', 'false'
     }
 
     signingConfigs {
@@ -25,12 +29,40 @@ android {
         }
     }
 
+    // AGP 8 stopped generating BuildConfig unless asked. Needed for LOG_DNS_QUERIES below.
+    buildFeatures {
+        buildConfig true
+    }
+
     buildTypes {
+        // Don't gate anything on BuildConfig.DEBUG here. AGP derives it from the `debuggable`
+        // flag rather than the build type, so it tracks a flag we set deliberately and might
+        // set again while chasing a bug. It was true in release builds for as long as this
+        // project shipped debuggable, which made it useless as a "is this a dev build" test;
+        // now that release is not debuggable it happens to be false, which is worse, because
+        // it looks reliable and would silently flip back. Use an explicit buildConfigField
+        // like LOG_DNS_QUERIES, so turning debuggable back on for an afternoon cannot quietly
+        // re-enable a browsing log.
+        debug {
+            buildConfigField 'boolean', 'LOG_DNS_QUERIES', 'true'
+        }
+
         release {
-            // debuggable must remain true — the run-as contacts backup mechanism
-            // (EXPORT_CONTACTS, IMPORT_CONTACTS) requires adb run-as access,
-            // which only works on debuggable builds. Do not remove.
-            debuggable true
+            // Was debuggable for years because `adb run-as` was the return channel for
+            // every command that reports a value back, and run-as only works on a
+            // debuggable build. That made the app's private storage and its logcat output
+            // readable by anyone with USB access. The return channel now goes through the
+            // app's external files directory, which the shell user can read without
+            // run-as, so this can finally be false.
+            //
+            // If you ever need to reinstate run-as, note that flipping this back also
+            // re-opens logcat: see LOG_DNS_QUERIES above.
+            debuggable false
+
+            // Unchanged on purpose. SoberAdmin is Device Owner and cannot be uninstalled,
+            // and `adb install -r` refuses a signing-key change, so switching keys would
+            // strand every phone already running Nepsis. The key is stable in CI via
+            // ANDROID_DEBUG_KEYSTORE_B64; only the debuggable flag moves here.
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             signingConfig signingConfigs.debug

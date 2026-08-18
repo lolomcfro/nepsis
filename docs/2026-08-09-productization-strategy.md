@@ -2,6 +2,16 @@
 
 Research date: 2026-08-09
 
+> **Status note, 2026-08-16.** Kept as a point-in-time record, so the analysis below is not
+> rewritten as things change. One change since publication invalidates several passages:
+> **the contacts export/import feature has been removed.** Nepsis no longer requests
+> `READ_CONTACTS`/`WRITE_CONTACTS` or handles contacts at all — users are told to sync to a
+> cloud account before setup instead. Read the passages calling contacts backup "the single
+> highest-value UX asset in the repo", the recommendation to bundle contacts restore into a
+> one-button setup flow, and the stalkerware analysis naming `READ_CONTACTS` with that in
+> mind. The stalkerware conclusion still stands, but the permission set it was based on is
+> now smaller: `RECEIVE_BOOT_COMPLETED`, `QUERY_ALL_PACKAGES`, `INTERNET`.
+
 ## TL;DR
 
 The assumption in the premise — "real IT products can't be using ADB, so there must be a

@@ -86,24 +86,10 @@ Then the part that is genuinely uncertain — **Vanadium**, GrapheneOS's browser
 
 Also worth trying: revoke SoberAdmin's **Network** permission in its app info and confirm the phone loses name resolution generally, rather than the filter silently failing open.
 
-## 6. Contacts backup
-
-Independent of GrapheneOS, but unverified and on the same code path GrapheneOS's Contact Scopes touches. With a few contacts saved on the phone and SoberAdmin set as device owner:
-
-```bash
-adb shell dumpsys package com.sober.admin | grep -A5 "runtime permissions"
-```
-
-**Expected (open question):** whether `android.permission.READ_CONTACTS` shows `granted=true`. Nothing in Nepsis grants it explicitly, so if it is granted, Android granted it automatically when the app became device owner.
-
-Then run the contacts backup from Nepsis's Setup tab.
-
-**Expected:** a `.vcf` file is written on the computer with the contacts in it. If instead Nepsis reports "EXPORT_CONTACTS failed on device", copy the full message — a `SecurityException` there confirms the permission is not granted.
-
 ## Reporting back
 
 For each step: what happened, and the exact text of anything that failed. The three answers that change the code or docs are:
 
 1. The real menu path and wording for the USB-C port setting (step 1).
 2. Whether `set-device-owner` succeeds, and after what (step 3).
-3. Whether Vanadium honours the filter (step 5), and whether contacts export works (step 6).
+3. Whether Vanadium honours the filter (step 5).

@@ -14,10 +14,6 @@ export function BlockInstalls() {
   return window['go']['main']['App']['BlockInstalls']();
 }
 
-export function ExportContactsToDesktop() {
-  return window['go']['main']['App']['ExportContactsToDesktop']();
-}
-
 export function GetApps() {
   return window['go']['main']['App']['GetApps']();
 }
@@ -32,10 +28,6 @@ export function GetBuiltinBlockedDomains() {
 
 export function GetConnectionStatus() {
   return window['go']['main']['App']['GetConnectionStatus']();
-}
-
-export function GetContactsBackupInfo() {
-  return window['go']['main']['App']['GetContactsBackupInfo']();
 }
 
 export function GetDeviceInfo() {
@@ -68,10 +60,6 @@ export function GetProfileBlockEnabled() {
 
 export function HideApp(arg1) {
   return window['go']['main']['App']['HideApp'](arg1);
-}
-
-export function ImportContactsFromBackup() {
-  return window['go']['main']['App']['ImportContactsFromBackup']();
 }
 
 export function InstallAPK(arg1) {

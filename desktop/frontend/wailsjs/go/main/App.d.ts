@@ -8,8 +8,6 @@ export function AllowInstalls():Promise<void>;
 
 export function BlockInstalls():Promise<void>;
 
-export function ExportContactsToDesktop():Promise<string>;
-
 export function GetApps():Promise<Array<adb.App>>;
 
 export function GetBlockedDomains():Promise<Array<string>>;
@@ -17,8 +15,6 @@ export function GetBlockedDomains():Promise<Array<string>>;
 export function GetBuiltinBlockedDomains():Promise<Array<string>>;
 
 export function GetConnectionStatus():Promise<Record<string, any>>;
-
-export function GetContactsBackupInfo():Promise<Record<string, any>>;
 
 export function GetDeviceInfo():Promise<Record<string, any>>;
 
@@ -35,8 +31,6 @@ export function GetKnownStores():Promise<Array<string>>;
 export function GetProfileBlockEnabled():Promise<boolean>;
 
 export function HideApp(arg1:string):Promise<void>;
-
-export function ImportContactsFromBackup():Promise<void>;
 
 export function InstallAPK(arg1:string):Promise<void>;
 
