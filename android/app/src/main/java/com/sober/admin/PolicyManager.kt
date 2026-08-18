@@ -113,10 +113,15 @@ class PolicyManager(
         } catch (e: Exception) {
             Log.e("SoberPolicy", "setAlwaysOnVpnPackage(disable) failed: $e")
         }
-        restorePrivateDns()
         context.startService(
             Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_STOP),
         )
+        // After the tun is told to stop, not before. Applying the saved host makes Android
+        // validate it — a real lookup and a TLS connect to port 853 — and doing that while
+        // the sinkhole is still up, moments after its always-on pin was revoked, means the
+        // probe depends on the filter's own upstream forwarding at the least reliable moment
+        // in its lifetime. A failed probe returns HOST_NOT_SERVING and the restore is skipped.
+        restorePrivateDns()
     }
 
     /**
@@ -129,15 +134,13 @@ class PolicyManager(
      * tun's resolver doesn't advertise DoT it falls back to plaintext DNS through the sinkhole.
      * Setting it as Device Owner also stops the user changing it back.
      *
-     * Opportunistic is Android's own default ("Automatic"), so leaving it here matches stock
-     * behaviour and disableGifBlock does not restore the previous value.
+     * Opportunistic is Android's own default ("Automatic"), so a phone left at the default
+     * ends up somewhere indistinguishable from untouched.
      *
-     * That is a gap, not a limitation of the platform. An earlier version of this comment
-     * claimed no API existed to read the user's old choice, and that was wrong — the Device
-     * Owner API has getGlobalPrivateDnsMode() and getGlobalPrivateDnsHost() for reading, and
-     * setGlobalPrivateDnsModeSpecifiedHost() for putting a host back, all API 29 like the
-     * setter below. Nothing records the value before overwriting it, which is what is
-     * actually missing. See issue #13.
+     * A phone that had a provider pinned does not, which is why PrivateDnsStore records it
+     * first and restorePrivateDns() puts it back when the filter goes off. An earlier version
+     * of this comment claimed no API existed to read the user's old choice; that was wrong,
+     * and it is what kept issue #13 open longer than it needed to be.
      *
      * setGlobalPrivateDnsModeOpportunistic is API 29, so this is a no-op below Android 10.
      * Private DNS itself shipped earlier, in Android 9 (API 28), and minSdk here is 26 — see

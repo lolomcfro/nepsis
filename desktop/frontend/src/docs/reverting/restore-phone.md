@@ -31,7 +31,9 @@ Then sign back into your Google account(s) under **Settings → Accounts**.
 
 If you used the Distraction Filter, it set **Private DNS** to _Automatic_. The reset turns the filter off, and that puts back the provider you had configured before — one of the reasons the reset takes the filter down before removing SoberAdmin.
 
-The exception is a phone that had Private DNS switched **off** entirely: it comes back as _Automatic_, because Android only lets an admin app choose _Automatic_ or a specific provider. Once SoberAdmin is uninstalled the setting is yours again under **Settings → Network & internet → Private DNS**. If you never chose anything yourself, _Automatic_ is the stock default and there is nothing to undo.
+Two things it cannot put back. A phone that had Private DNS switched **off** entirely comes back as _Automatic_, because Android only lets an admin app choose _Automatic_ or a specific provider. And if the phone has no working internet connection during the reset — easy to miss when it is sitting on a USB cable — Android rejects the provider and leaves _Automatic_ in place.
+
+So **check Private DNS afterwards** if you had it set deliberately. Once SoberAdmin is uninstalled the setting is yours again under **Settings → Network & internet → Private DNS**. If you never chose anything yourself, _Automatic_ is the stock default and there is nothing to undo.
 
 ## A note on "exactly how it was"
 
