@@ -84,7 +84,7 @@ Everything Nepsis does is reversible from the app — you do **not** need to fac
 3. SoberAdmin is still installed as an ordinary app at this point. Uninstall it on the phone the normal way: **Settings → Apps → Nepsis → Uninstall** (this is only possible after step 2, because Device Owner apps can't be uninstalled).
 4. Sign back into your Google account(s) under **Settings → Accounts**. Contacts and anything else that syncs will come back on their own.
 
-One setting is not restored: if you used the Distraction Filter, it set **Private DNS** to _Automatic_ and Android does not report what it was before, so it cannot be put back automatically. Once SoberAdmin is uninstalled you can set it again under **Settings → Network & internet → Private DNS**. If you never chose a provider yourself, _Automatic_ is the stock default and there is nothing to undo.
+One setting is not restored: if you used the Distraction Filter, it set **Private DNS** to _Automatic_, and Nepsis does not record what it was beforehand, so it has nothing to put back. Once SoberAdmin is uninstalled you can set it again under **Settings → Network & internet → Private DNS**. If you never chose a provider yourself, _Automatic_ is the stock default and there is nothing to undo.
 
 Otherwise the phone is as it was — minus anything a factory reset removed, if one was needed to install in the first place. Whatever was synced to your account returns with step 4.
 

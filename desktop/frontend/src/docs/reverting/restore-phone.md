@@ -29,7 +29,7 @@ Then sign back into your Google account(s) under **Settings → Accounts**.
 
 ## Private DNS
 
-If you used the Distraction Filter, it set **Private DNS** to _Automatic_. The reset turns the filter off but does not put this setting back — Android does not report what it was before.
+If you used the Distraction Filter, it set **Private DNS** to _Automatic_. The reset turns the filter off but does not put this setting back — Nepsis does not record what it was beforehand.
 
 Once SoberAdmin is uninstalled the setting is yours to change again, under **Settings → Network & internet → Private DNS**. If you never chose a provider yourself, _Automatic_ is the stock default and there is nothing to undo.
 

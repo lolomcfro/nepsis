@@ -51,7 +51,7 @@ This is necessary. If Private DNS points at a specific provider, the phone's loo
 Two things to know:
 
 - If you had deliberately chosen a Private DNS provider, that choice is cleared.
-- Turning the filter back off does **not** restore it. Android does not report what the previous setting was, so it cannot be put back automatically.
+- Turning the filter back off does **not** restore it. Nepsis does not currently record what the setting was beforehand, so it has nothing to put back.
 
 While Nepsis is set up on the phone, Private DNS is a managed setting. The phone's own Settings screen shows it as controlled by the admin app, and will generally not let you change it — so choosing a provider again means removing Nepsis first: **Setup** tab → **Remove Accountability Mode**, then set Private DNS under Settings → Network & internet → Private DNS.
 

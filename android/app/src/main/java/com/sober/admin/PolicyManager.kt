@@ -128,9 +128,15 @@ class PolicyManager(
      * tun's resolver doesn't advertise DoT it falls back to plaintext DNS through the sinkhole.
      * Setting it as Device Owner also stops the user changing it back.
      *
-     * Opportunistic is Android's own default ("Automatic"), so disableGifBlock deliberately does
-     * not try to restore a previous value — there is no API to read the user's old choice, and
-     * leaving it here matches stock behaviour.
+     * Opportunistic is Android's own default ("Automatic"), so leaving it here matches stock
+     * behaviour and disableGifBlock does not restore the previous value.
+     *
+     * That is a gap, not a limitation of the platform. An earlier version of this comment
+     * claimed no API existed to read the user's old choice, and that was wrong — the Device
+     * Owner API has getGlobalPrivateDnsMode() and getGlobalPrivateDnsHost() for reading, and
+     * setGlobalPrivateDnsModeSpecifiedHost() for putting a host back, all API 29 like the
+     * setter below. Nothing records the value before overwriting it, which is what is
+     * actually missing. See issue #13.
      *
      * setGlobalPrivateDnsModeOpportunistic is API 29, so this is a no-op below Android 10.
      * Private DNS itself shipped earlier, in Android 9 (API 28), and minSdk here is 26 — see
