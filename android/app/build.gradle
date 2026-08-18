@@ -12,7 +12,7 @@ android {
         applicationId "com.sober.admin"
         minSdk 26
         targetSdk 34
-        versionCode 12
+        versionCode 13
         versionName "1.9"
 
         // Per-query DNS logging is a hostname-by-hostname record of browsing activity.
