@@ -54,6 +54,10 @@ export function GetKnownStores() {
   return window['go']['main']['App']['GetKnownStores']();
 }
 
+export function GetProfileBlockEnabled() {
+  return window['go']['main']['App']['GetProfileBlockEnabled']();
+}
+
 export function HideApp(arg1) {
   return window['go']['main']['App']['HideApp'](arg1);
 }
@@ -88,6 +92,10 @@ export function RunReset() {
 
 export function SetGifBlock(arg1) {
   return window['go']['main']['App']['SetGifBlock'](arg1);
+}
+
+export function SetProfileBlock(arg1) {
+  return window['go']['main']['App']['SetProfileBlock'](arg1);
 }
 
 export function ShowApp(arg1) {

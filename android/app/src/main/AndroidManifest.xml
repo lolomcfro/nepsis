@@ -55,6 +55,8 @@
                 <action android:name="com.sober.APPLY_RESTRICTIONS"/>
                 <action android:name="com.sober.SET_GIF_BLOCK"/>
                 <action android:name="com.sober.GET_GIF_BLOCK"/>
+                <action android:name="com.sober.SET_PROFILE_BLOCK"/>
+                <action android:name="com.sober.GET_PROFILE_BLOCK"/>
                 <action android:name="com.sober.ADD_BLOCKED_DOMAIN"/>
                 <action android:name="com.sober.REMOVE_BLOCKED_DOMAIN"/>
                 <action android:name="com.sober.GET_BLOCKED_DOMAINS"/>

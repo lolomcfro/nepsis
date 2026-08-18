@@ -84,6 +84,16 @@ class CommandReceiver : BroadcastReceiver() {
             "com.sober.GET_PRIVATE_DNS_BYPASS" -> {
                 resultData = policyManager.isPrivateDnsBypassing().toString()
             }
+            "com.sober.SET_PROFILE_BLOCK" -> {
+                if (intent.getBooleanExtra("enabled", false)) {
+                    policyManager.blockUserCreation()
+                } else {
+                    policyManager.allowUserCreation()
+                }
+            }
+            "com.sober.GET_PROFILE_BLOCK" -> {
+                resultData = policyManager.isUserCreationBlocked().toString()
+            }
             "com.sober.ADD_BLOCKED_DOMAIN" -> {
                 val domain = intent.getStringExtra("domain") ?: return
                 BlocklistStore(context).add(domain)

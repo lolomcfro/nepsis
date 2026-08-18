@@ -13,6 +13,12 @@ If Nepsis shows "No device connected" even though a device is plugged in:
 
 When you connect the device, Android shows a prompt asking whether to trust this computer. Tap **Allow**.
 
+## Check whether the phone locks the USB port
+
+Some Android versions, GrapheneOS among them, switch the USB port to charging-only while the phone is locked. The phone then appears in Nepsis while you are using it and vanishes as soon as the screen turns off, often partway through a step.
+
+Keep the phone unlocked and awake, or allow USB connections while locked under **Settings → Security**.
+
 ## Try a different cable
 
 Some USB cables only carry power and do not support data. Use a cable that came with the device or a known-good data cable.

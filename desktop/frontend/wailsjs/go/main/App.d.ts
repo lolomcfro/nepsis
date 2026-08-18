@@ -28,6 +28,8 @@ export function GetPrivateDnsBypassing():Promise<boolean>;
 
 export function GetKnownStores():Promise<Array<string>>;
 
+export function GetProfileBlockEnabled():Promise<boolean>;
+
 export function HideApp(arg1:string):Promise<void>;
 
 export function InstallAPK(arg1:string):Promise<void>;
@@ -45,6 +47,8 @@ export function RunInstall():Promise<void>;
 export function RunReset():Promise<void>;
 
 export function SetGifBlock(arg1:boolean):Promise<void>;
+
+export function SetProfileBlock(arg1:boolean):Promise<void>;
 
 export function ShowApp(arg1:string):Promise<void>;
 

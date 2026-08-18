@@ -253,6 +253,53 @@ func (c *Commands) GetPrivateDnsBypassing() (bool, error) {
 	return m[1] == "true", nil
 }
 
+// SetProfileBlock toggles the restrictions that stop new user profiles being created on the
+// phone. A second profile is a way around every other control here — hidden apps, blocked
+// installs, and the DNS filter are all per-user — so this closes that route. Off by default:
+// it also blocks guest users, work profiles, and Private Space, which is the user's call.
+func (c *Commands) SetProfileBlock(enabled bool) error {
+	_, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.SET_PROFILE_BLOCK",
+		"--ez", "enabled", strconv.FormatBool(enabled),
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	if err != nil {
+		return err
+	}
+	// am broadcast always prints result=0, and the receiver has no way to hand a
+	// SecurityException back through it, so a refused addUserRestriction looks exactly like
+	// success — and the UI would then show a safeguard that is not actually on. Unlike the
+	// other toggles this state is cheap to read back, so confirm it instead of trusting the
+	// broadcast. This also catches an admin too old to know the command at all.
+	actual, err := c.GetProfileBlockEnabled()
+	if err != nil {
+		return fmt.Errorf("could not confirm the change took effect on the phone: %w", err)
+	}
+	if actual != enabled {
+		return fmt.Errorf("the phone did not apply the change — is Accountability Mode still set up?")
+	}
+	return nil
+}
+
+// GetProfileBlockEnabled reports whether new user profiles are currently blocked, read back
+// from the ordered broadcast's result data (same pattern as GetInstallsBlocked).
+func (c *Commands) GetProfileBlockEnabled() (bool, error) {
+	out, err := c.runner.Run(
+		"shell", "am", "broadcast",
+		"-a", "com.sober.GET_PROFILE_BLOCK",
+		"-n", "com.sober.admin/.CommandReceiver",
+	)
+	if err != nil {
+		return false, err
+	}
+	m := installsBlockedResultRe.FindStringSubmatch(out)
+	if m == nil {
+		return false, fmt.Errorf("GET_PROFILE_BLOCK: no result data in broadcast output: %s", out)
+	}
+	return m[1] == "true", nil
+}
+
 // NormalizeDomain reduces whatever the user typed into the bare host the on-device filter
 // matches on. People paste links, not domains, so a full URL, a "www." prefix, stray
 // whitespace, or mixed case all have to survive; anything that would over-block or that
@@ -495,6 +542,66 @@ func (c *Commands) checkExistingDeviceOwner() error {
 	return nil
 }
 
+// Wording Android's DevicePolicyManagerService uses when it refuses set-device-owner.
+// Matched against the error text because Runner.Run folds the command's combined output
+// into the error it returns.
+const (
+	accountsRefusal = "there are already some accounts on the device"
+	usersRefusal    = "several users on the device"
+)
+
+// userInfoRe matches the UserInfo{<id>:<name>:<flags>} lines `pm list users` prints.
+var userInfoRe = regexp.MustCompile(`UserInfo\{(\d+):([^:]*):`)
+
+// secondaryUserNames returns the names of every user profile other than the primary owner
+// (id 0). Returns nil when the list cannot be read or holds only the owner.
+func (c *Commands) secondaryUserNames() []string {
+	out, err := c.runner.Run("shell", "pm", "list", "users")
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, m := range userInfoRe.FindAllStringSubmatch(out, -1) {
+		if m[1] == "0" {
+			continue
+		}
+		name := strings.TrimSpace(m[2])
+		if name == "" {
+			name = "User " + m[1]
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
+// describeUserProfileBlock turns the framework's "several users" refusal into a message
+// naming the profiles that have to go. Android refuses to set a device owner while any
+// secondary user exists, and the raw refusal does not say which ones or where to find
+// them. Returns the original error untouched when the profiles cannot be listed, so the
+// caller is never left with less information than before.
+func (c *Commands) describeUserProfileBlock(orig error) error {
+	names := c.secondaryUserNames()
+	if len(names) == 0 {
+		return orig
+	}
+	return fmt.Errorf("this phone has other user profiles (%s) — Android will not allow "+
+		"setup while they exist. Remove them in Settings › System › Users, then try again",
+		strings.Join(names, ", "))
+}
+
+// describeAccountBlock picks the wording for the framework's "some accounts" refusal.
+// Any account type blocks set-device-owner, not just Google, so naming Google is only
+// right when there is actually a Google account to remove — otherwise a phone without
+// Google services is told to remove accounts it does not have.
+func (c *Commands) describeAccountBlock() error {
+	if n, _ := c.CountGoogleAccounts(); n > 0 {
+		return fmt.Errorf("Google accounts are still on this device — " +
+			"go to Settings › Accounts and remove them all, then try again")
+	}
+	return fmt.Errorf("an account on this phone is blocking setup — " +
+		"go to Settings › Accounts and remove every account listed, then try again")
+}
+
 // SetDeviceOwner grants Device Owner to SoberAdmin.
 func (c *Commands) SetDeviceOwner() error {
 	if err := c.checkExistingDeviceOwner(); err != nil {
@@ -512,13 +619,15 @@ func (c *Commands) SetDeviceOwner() error {
 		if err == nil {
 			break
 		}
-		if strings.Contains(err.Error(), "there are already some accounts on the device") && attempt < maxRetries-1 {
-			time.Sleep(1 * time.Second)
-			continue
+		if strings.Contains(err.Error(), accountsRefusal) {
+			if attempt < maxRetries-1 {
+				time.Sleep(1 * time.Second)
+				continue
+			}
+			return c.describeAccountBlock()
 		}
-		if strings.Contains(err.Error(), "there are already some accounts on the device") {
-			return fmt.Errorf("Google accounts are still on this device — " +
-				"go to Settings › Accounts and remove them all, then try again")
+		if strings.Contains(err.Error(), usersRefusal) {
+			return c.describeUserProfileBlock(err)
 		}
 		return err
 	}

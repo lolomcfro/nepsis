@@ -37,8 +37,11 @@ This stops ordinary use — apps and browsers that resolve addresses the normal 
 - installing and enabling a different VPN
 - using a browser that performs its own encrypted DNS lookups
 - reaching a site by IP address, or through a proxy or mirror
+- on GrapheneOS, taking the Network permission away from SoberAdmin
 
-The last of those does not apply to Signal's GIF service. Its addresses are blocked directly as well as by name, so a cached or built-in address does not get through either.
+Reaching a site by address does not apply to Signal's GIF service. Its addresses are blocked directly as well as by name, so a cached or built-in address does not get through either.
+
+The GrapheneOS one defeats itself. GrapheneOS lets you revoke an app's network access, and the filter is what forwards every allowed lookup to `1.1.1.1` — so cutting it off stops the phone resolving any address at all, not just the blocked ones.
 
 Treat it as removing temptation, not as an enforcement mechanism against someone determined to get past it.
 

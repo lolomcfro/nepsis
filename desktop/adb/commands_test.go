@@ -298,7 +298,16 @@ func TestSetDeviceOwner(t *testing.T) {
 	})
 
 	t.Run("accounts on device", func(t *testing.T) {
-		fake := &fakeRunner{err: errors.New("exit status 255\njava.lang.IllegalStateException: there are already some accounts on the device")}
+		accountsErr := errors.New("exit status 255\njava.lang.IllegalStateException: there are already some accounts on the device")
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			switch {
+			case hasArg(args, "set-device-owner"):
+				return "", accountsErr
+			case hasArg(args, "account"):
+				return "Account {name=a@b.com, type=com.google}", nil
+			}
+			return "", nil
+		}}
 		c := adb.NewCommands(fake)
 		err := c.SetDeviceOwner()
 		if err == nil {
@@ -306,6 +315,122 @@ func TestSetDeviceOwner(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "Google accounts are still on this device") {
 			t.Errorf("expected friendly message, got: %v", err)
+		}
+	})
+
+	// Any account type blocks set-device-owner. With no Google account to point at, the
+	// message must not tell the user to remove Google accounts they do not have.
+	t.Run("non-google account on device", func(t *testing.T) {
+		accountsErr := errors.New("exit status 255\njava.lang.IllegalStateException: there are already some accounts on the device")
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			if hasArg(args, "set-device-owner") {
+				return "", accountsErr
+			}
+			return "", nil // dumpsys account: no accounts of type com.google
+		}}
+		c := adb.NewCommands(fake)
+		err := c.SetDeviceOwner()
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		if strings.Contains(err.Error(), "Google") {
+			t.Errorf("expected message not to name Google, got: %v", err)
+		}
+		if !strings.Contains(err.Error(), "blocking setup") {
+			t.Errorf("expected generic account message, got: %v", err)
+		}
+	})
+
+	// Android refuses to set a device owner while secondary user profiles exist. The raw
+	// refusal names neither the profiles nor where to remove them; these cases cover the
+	// translation, and that the original error survives whenever it cannot be made better.
+	t.Run("secondary user profiles", func(t *testing.T) {
+		usersErr := errors.New("exit status 255\njava.lang.IllegalStateException: " +
+			"Not allowed to set the device owner because there are already several users on the device")
+		userList := "Users:\n\tUserInfo{0:Owner:c13} running\n\tUserInfo{10:Work:410} running\n"
+
+		t.Run("names the profiles", func(t *testing.T) {
+			fake := &funcRunner{fn: func(args ...string) (string, error) {
+				switch {
+				case hasArg(args, "set-device-owner"):
+					return "", usersErr
+				case hasArg(args, "users"):
+					return userList, nil
+				}
+				return "", nil
+			}}
+			err := adb.NewCommands(fake).SetDeviceOwner()
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			if !strings.Contains(err.Error(), "Work") {
+				t.Errorf("expected the profile name in the message, got: %v", err)
+			}
+			if strings.Contains(err.Error(), "Owner") {
+				t.Errorf("expected the primary owner to be excluded, got: %v", err)
+			}
+		})
+
+		t.Run("unnamed profile falls back to its id", func(t *testing.T) {
+			fake := &funcRunner{fn: func(args ...string) (string, error) {
+				switch {
+				case hasArg(args, "set-device-owner"):
+					return "", usersErr
+				case hasArg(args, "users"):
+					return "Users:\n\tUserInfo{0:Owner:c13} running\n\tUserInfo{11::410}\n", nil
+				}
+				return "", nil
+			}}
+			err := adb.NewCommands(fake).SetDeviceOwner()
+			if err == nil || !strings.Contains(err.Error(), "User 11") {
+				t.Errorf("expected fallback to the user id, got: %v", err)
+			}
+		})
+
+		t.Run("keeps the original error when users cannot be listed", func(t *testing.T) {
+			fake := &funcRunner{fn: func(args ...string) (string, error) {
+				switch {
+				case hasArg(args, "set-device-owner"):
+					return "", usersErr
+				case hasArg(args, "users"):
+					return "", errors.New("adb fail")
+				}
+				return "", nil
+			}}
+			err := adb.NewCommands(fake).SetDeviceOwner()
+			if err == nil || !strings.Contains(err.Error(), "several users on the device") {
+				t.Errorf("expected the original error to survive, got: %v", err)
+			}
+		})
+
+		t.Run("keeps the original error when only the owner exists", func(t *testing.T) {
+			fake := &funcRunner{fn: func(args ...string) (string, error) {
+				switch {
+				case hasArg(args, "set-device-owner"):
+					return "", usersErr
+				case hasArg(args, "users"):
+					return "Users:\n\tUserInfo{0:Owner:c13} running\n", nil
+				}
+				return "", nil
+			}}
+			err := adb.NewCommands(fake).SetDeviceOwner()
+			if err == nil || !strings.Contains(err.Error(), "several users on the device") {
+				t.Errorf("expected the original error to survive, got: %v", err)
+			}
+		})
+	})
+
+	// An unrecognized failure must pass through untouched rather than be reinterpreted.
+	t.Run("unrelated error passes through", func(t *testing.T) {
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			if hasArg(args, "set-device-owner") {
+				return "", errors.New("exit status 1\nsomething else entirely")
+			}
+			return "", nil
+		}}
+		err := adb.NewCommands(fake).SetDeviceOwner()
+		if err == nil || !strings.Contains(err.Error(), "something else entirely") {
+			t.Errorf("expected the original error, got: %v", err)
 		}
 	})
 
@@ -669,6 +794,94 @@ func TestClearDeviceOwner(t *testing.T) {
 		err := c.ClearDeviceOwner()
 		if err == nil {
 			t.Fatal("expected error, got nil")
+		}
+	})
+}
+
+func TestSetProfileBlock(t *testing.T) {
+	// The phone agrees with what was asked: the happy path.
+	for _, enabled := range []bool{true, false} {
+		var setCall string
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			if hasArg(args, "com.sober.SET_PROFILE_BLOCK") {
+				setCall = strings.Join(args, " ")
+				return "", nil
+			}
+			return fmt.Sprintf(`Broadcast completed: result=0, data="%v"`, enabled), nil
+		}}
+		if err := adb.NewCommands(fake).SetProfileBlock(enabled); err != nil {
+			t.Fatalf("SetProfileBlock(%v) error: %v", enabled, err)
+		}
+		if !strings.Contains(setCall, "com.sober.SET_PROFILE_BLOCK") {
+			t.Errorf("expected SET_PROFILE_BLOCK broadcast, got: %s", setCall)
+		}
+		if !strings.Contains(setCall, fmt.Sprintf("enabled %v", enabled)) {
+			t.Errorf("expected enabled=%v in broadcast, got: %s", enabled, setCall)
+		}
+	}
+
+	// am broadcast prints result=0 even when the receiver's addUserRestriction was refused,
+	// so a silent no-op must not be reported to the UI as a safeguard that is now on.
+	t.Run("read-back disagrees", func(t *testing.T) {
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			if hasArg(args, "com.sober.SET_PROFILE_BLOCK") {
+				return "", nil
+			}
+			return `Broadcast completed: result=0, data="false"`, nil
+		}}
+		err := adb.NewCommands(fake).SetProfileBlock(true)
+		if err == nil {
+			t.Fatal("expected an error when the phone did not apply the change")
+		}
+		if !strings.Contains(err.Error(), "did not apply") {
+			t.Errorf("expected a message about the change not applying, got: %v", err)
+		}
+	})
+
+	// An admin predating this command answers nothing at all.
+	t.Run("read-back unavailable", func(t *testing.T) {
+		fake := &funcRunner{fn: func(args ...string) (string, error) {
+			return "Broadcast completed: result=0", nil
+		}}
+		err := adb.NewCommands(fake).SetProfileBlock(true)
+		if err == nil {
+			t.Fatal("expected an error when the change cannot be confirmed")
+		}
+		if !strings.Contains(err.Error(), "could not confirm") {
+			t.Errorf("expected a message about being unable to confirm, got: %v", err)
+		}
+	})
+}
+
+func TestGetProfileBlockEnabled(t *testing.T) {
+	t.Run("blocked", func(t *testing.T) {
+		fake := &fakeRunner{output: `Broadcast completed: result=0, data="true"`}
+		blocked, err := adb.NewCommands(fake).GetProfileBlockEnabled()
+		if err != nil {
+			t.Fatalf("GetProfileBlockEnabled error: %v", err)
+		}
+		if !blocked {
+			t.Error("expected blocked=true, got false")
+		}
+	})
+
+	t.Run("allowed", func(t *testing.T) {
+		fake := &fakeRunner{output: `Broadcast completed: result=0, data="false"`}
+		blocked, err := adb.NewCommands(fake).GetProfileBlockEnabled()
+		if err != nil {
+			t.Fatalf("GetProfileBlockEnabled error: %v", err)
+		}
+		if blocked {
+			t.Error("expected blocked=false, got true")
+		}
+	})
+
+	// An admin predating this command answers nothing; the caller must see an error
+	// rather than a silent "profiles are allowed".
+	t.Run("no result data", func(t *testing.T) {
+		fake := &fakeRunner{output: "Broadcast completed: result=0"}
+		if _, err := adb.NewCommands(fake).GetProfileBlockEnabled(); err == nil {
+			t.Fatal("expected error when broadcast returns no result data")
 		}
 	})
 }

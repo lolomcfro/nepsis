@@ -24,6 +24,11 @@
           "id": "accounts",
           "title": "Google Accounts",
           "file": "setup-guide/accounts.md"
+        },
+        {
+          "id": "grapheneos",
+          "title": "GrapheneOS",
+          "file": "setup-guide/grapheneos.md"
         }
       ]
     },

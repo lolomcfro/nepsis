@@ -11,6 +11,8 @@ import {
   SetGifBlock,
   GetGifBlockEnabled,
   GetPrivateDnsBypassing,
+  SetProfileBlock,
+  GetProfileBlockEnabled,
   AddBlockedDomain,
   RemoveBlockedDomain,
   GetBlockedDomains,
@@ -68,6 +70,10 @@ export const getGifBlockEnabled = (): Promise<boolean> => GetGifBlockEnabled();
 // filter a no-op. Worth warning about because the filter still reports itself as on.
 export const getPrivateDnsBypassing = (): Promise<boolean> =>
   GetPrivateDnsBypassing();
+export const setProfileBlock = (enabled: boolean): Promise<void> =>
+  SetProfileBlock(enabled);
+export const getProfileBlockEnabled = (): Promise<boolean> =>
+  GetProfileBlockEnabled();
 
 // Takes whatever the user typed (a domain or a pasted URL) and resolves with the
 // normalized host that was actually stored, or rejects with a message to show.
