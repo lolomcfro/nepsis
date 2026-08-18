@@ -170,11 +170,19 @@ class PolicyManager(
         val store = PrivateDnsStore(context)
         val host = store.previousHost() ?: return
         try {
-            dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)
-            store.clear()
+            // Reports failure by return code rather than by throwing: a host that no longer
+            // serves DoT comes back as PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING with no
+            // exception. Clearing on anything but success would throw away the user's
+            // provider while having failed to put it back.
+            val result = dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)
+            if (result == DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
+                store.clear()
+            } else {
+                Log.e("SoberPolicy", "restoring Private DNS host $host returned $result; keeping it for next time")
+            }
         } catch (e: Exception) {
-            // IllegalArgumentException if the host no longer resolves as a DoT server, or
-            // UnsupportedOperationException on OEM builds that lock this down.
+            // UnsupportedOperationException on OEM builds that lock this down. The saved host
+            // survives, so a later attempt can still restore it.
             Log.e("SoberPolicy", "restoring Private DNS host $host failed: $e")
         }
     }
