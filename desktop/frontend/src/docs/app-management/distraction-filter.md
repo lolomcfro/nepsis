@@ -48,14 +48,13 @@ Turning the filter on sets the phone's **Private DNS** to _Automatic_.
 
 This is necessary. If Private DNS points at a specific provider, the phone's lookups travel inside an encrypted connection to that provider and never reach the filter — every site you blocked would quietly keep working.
 
-Two things to know:
+**If you had chosen a provider, Nepsis remembers it and puts it back when you turn the filter off** — including as part of a full reset, which turns the filter off before it hands the phone back.
 
-- If you had deliberately chosen a Private DNS provider, that choice is cleared.
-- Turning the filter back off does **not** restore it. Nepsis does not currently record what the setting was beforehand, so it has nothing to put back.
+One case cannot be restored: if you had Private DNS switched **off** entirely, it comes back as _Automatic_ rather than off. Android only lets an admin app set _Automatic_ or a specific provider, so there is no way to switch it off again from here. _Automatic_ is Android's own default, and you can set it back to off yourself in Settings once Nepsis is removed.
 
-While Nepsis is set up on the phone, Private DNS is a managed setting. The phone's own Settings screen shows it as controlled by the admin app, and will generally not let you change it — so choosing a provider again means removing Nepsis first: **Setup** tab → **Remove Accountability Mode**, then set Private DNS under Settings → Network & internet → Private DNS.
+While Nepsis is set up on the phone, Private DNS is a managed setting. The phone's own Settings screen shows it as controlled by the admin app and will generally not let you change it there, so changing your provider means turning the filter off first.
 
-On a phone that was left at the default, this changes nothing.
+On a phone that was left at the default, none of this changes anything.
 
 ## Android 9
 

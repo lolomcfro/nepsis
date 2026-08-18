@@ -106,13 +106,14 @@ class PolicyManager(
         )
     }
 
-    /** Clear the always-on pin and tear down the tun. */
+    /** Clear the always-on pin, tear down the tun, and give the user their Private DNS back. */
     fun disableGifBlock() {
         try {
             dpm.setAlwaysOnVpnPackage(admin, null, false)
         } catch (e: Exception) {
             Log.e("SoberPolicy", "setAlwaysOnVpnPackage(disable) failed: $e")
         }
+        restorePrivateDns()
         context.startService(
             Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_STOP),
         )
@@ -144,11 +145,37 @@ class PolicyManager(
      */
     private fun clearPrivateDns() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        // Save the user's provider before overwriting it, so disableGifBlock can put it back.
+        PrivateDnsStore(context).rememberCurrent()
         try {
             dpm.setGlobalPrivateDnsModeOpportunistic(admin)
         } catch (e: Exception) {
             // UnsupportedOperationException on OEM builds that lock this down.
             Log.e("SoberPolicy", "setGlobalPrivateDnsModeOpportunistic failed: $e")
+        }
+    }
+
+    /**
+     * Put back the Private DNS provider the filter cleared, if there was one.
+     *
+     * Only a pinned hostname can be restored — the Device Owner API has no setter for "off" —
+     * so a phone that had Private DNS switched off stays on Automatic, Android's own default.
+     * PrivateDnsStore stores nothing in that case, so "no saved host" means "leave it alone".
+     *
+     * The saved host is cleared only after the call succeeds. If it throws, the value survives
+     * for the next attempt rather than being silently dropped.
+     */
+    private fun restorePrivateDns() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val store = PrivateDnsStore(context)
+        val host = store.previousHost() ?: return
+        try {
+            dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)
+            store.clear()
+        } catch (e: Exception) {
+            // IllegalArgumentException if the host no longer resolves as a DoT server, or
+            // UnsupportedOperationException on OEM builds that lock this down.
+            Log.e("SoberPolicy", "restoring Private DNS host $host failed: $e")
         }
     }
 
