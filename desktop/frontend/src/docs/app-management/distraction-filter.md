@@ -48,14 +48,16 @@ Turning the filter on sets the phone's **Private DNS** to _Automatic_.
 
 This is necessary. If Private DNS points at a specific provider, the phone's lookups travel inside an encrypted connection to that provider and never reach the filter — every site you blocked would quietly keep working.
 
-Two things to know:
+**If you had chosen a provider, Nepsis remembers it and puts it back when you turn the filter off** — including as part of a full reset, which turns the filter off before it hands the phone back.
 
-- If you had deliberately chosen a Private DNS provider, that choice is cleared.
-- Turning the filter back off does **not** restore it. Android does not report what the previous setting was, so it cannot be put back automatically.
+Two cases it cannot put back:
 
-While Nepsis is set up on the phone, Private DNS is a managed setting. The phone's own Settings screen shows it as controlled by the admin app, and will generally not let you change it — so choosing a provider again means removing Nepsis first: **Setup** tab → **Remove Accountability Mode**, then set Private DNS under Settings → Network & internet → Private DNS.
+- If you had Private DNS switched **off** entirely, it comes back as _Automatic_ rather than off. Android only lets an admin app set _Automatic_ or a specific provider, so there is no way to switch it off again from here.
+- If the phone has no working internet connection at that moment, or your provider has stopped serving encrypted DNS, Android rejects the setting and it stays on _Automatic_. Nepsis keeps the provider and tries again next time the filter goes off, but a reset removes Nepsis, so there is no next time — check the setting afterwards if it mattered to you.
 
-On a phone that was left at the default, this changes nothing.
+While Nepsis is set up on the phone, Private DNS is a managed setting. The phone's own Settings screen shows it as controlled by the admin app and will generally not let you change it there, so choosing a **different** provider means removing Nepsis first: **Setup** tab → **Remove Accountability Mode**.
+
+On a phone that was left at the default, none of this changes anything.
 
 ## Android 9
 

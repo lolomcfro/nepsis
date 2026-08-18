@@ -106,7 +106,7 @@ class PolicyManager(
         )
     }
 
-    /** Clear the always-on pin and tear down the tun. */
+    /** Clear the always-on pin, tear down the tun, and give the user their Private DNS back. */
     fun disableGifBlock() {
         try {
             dpm.setAlwaysOnVpnPackage(admin, null, false)
@@ -116,6 +116,12 @@ class PolicyManager(
         context.startService(
             Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_STOP),
         )
+        // After the tun is told to stop, not before. Applying the saved host makes Android
+        // validate it — a real lookup and a TLS connect to port 853 — and doing that while
+        // the sinkhole is still up, moments after its always-on pin was revoked, means the
+        // probe depends on the filter's own upstream forwarding at the least reliable moment
+        // in its lifetime. A failed probe returns HOST_NOT_SERVING and the restore is skipped.
+        restorePrivateDns()
     }
 
     /**
@@ -128,9 +134,13 @@ class PolicyManager(
      * tun's resolver doesn't advertise DoT it falls back to plaintext DNS through the sinkhole.
      * Setting it as Device Owner also stops the user changing it back.
      *
-     * Opportunistic is Android's own default ("Automatic"), so disableGifBlock deliberately does
-     * not try to restore a previous value — there is no API to read the user's old choice, and
-     * leaving it here matches stock behaviour.
+     * Opportunistic is Android's own default ("Automatic"), so a phone left at the default
+     * ends up somewhere indistinguishable from untouched.
+     *
+     * A phone that had a provider pinned does not, which is why PrivateDnsStore records it
+     * first and restorePrivateDns() puts it back when the filter goes off. An earlier version
+     * of this comment claimed no API existed to read the user's old choice; that was wrong,
+     * and it is what kept issue #13 open longer than it needed to be.
      *
      * setGlobalPrivateDnsModeOpportunistic is API 29, so this is a no-op below Android 10.
      * Private DNS itself shipped earlier, in Android 9 (API 28), and minSdk here is 26 — see
@@ -138,11 +148,45 @@ class PolicyManager(
      */
     private fun clearPrivateDns() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        // Save the user's provider before overwriting it, so disableGifBlock can put it back.
+        PrivateDnsStore(context).rememberCurrent()
         try {
             dpm.setGlobalPrivateDnsModeOpportunistic(admin)
         } catch (e: Exception) {
             // UnsupportedOperationException on OEM builds that lock this down.
             Log.e("SoberPolicy", "setGlobalPrivateDnsModeOpportunistic failed: $e")
+        }
+    }
+
+    /**
+     * Put back the Private DNS provider the filter cleared, if there was one.
+     *
+     * Only a pinned hostname can be restored — the Device Owner API has no setter for "off" —
+     * so a phone that had Private DNS switched off stays on Automatic, Android's own default.
+     * PrivateDnsStore stores nothing in that case, so "no saved host" means "leave it alone".
+     *
+     * The saved host is cleared only after the call succeeds. If it throws, the value survives
+     * for the next attempt rather than being silently dropped.
+     */
+    private fun restorePrivateDns() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val store = PrivateDnsStore(context)
+        val host = store.previousHost() ?: return
+        try {
+            // Reports failure by return code rather than by throwing: a host that no longer
+            // serves DoT comes back as PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING with no
+            // exception. Clearing on anything but success would throw away the user's
+            // provider while having failed to put it back.
+            val result = dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)
+            if (result == DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
+                store.clear()
+            } else {
+                Log.e("SoberPolicy", "restoring Private DNS host $host returned $result; keeping it for next time")
+            }
+        } catch (e: Exception) {
+            // UnsupportedOperationException on OEM builds that lock this down. The saved host
+            // survives, so a later attempt can still restore it.
+            Log.e("SoberPolicy", "restoring Private DNS host $host failed: $e")
         }
     }
 

@@ -72,11 +72,25 @@ class CommandReceiver : BroadcastReceiver() {
                 policyManager.clearRestrictions()
             }
             "com.sober.SET_GIF_BLOCK" -> {
-                if (intent.getBooleanExtra("enabled", false)) {
-                    policyManager.enableGifBlock()
-                } else {
-                    policyManager.disableGifBlock()
-                }
+                // goAsync because disabling restores the user's Private DNS provider, and
+                // applying a host makes Android validate it — a lookup plus a TLS connect to
+                // port 853. On a phone with no route that blocks for the probe's timeout,
+                // which on the main thread is an ANR and a desktop call that appears to hang.
+                // goAsync still keeps the ordered broadcast open until finish(), so `am
+                // broadcast` waits and the desktop's read-back afterwards stays correct.
+                val enabled = intent.getBooleanExtra("enabled", false)
+                val result = goAsync()
+                Thread {
+                    try {
+                        if (enabled) {
+                            policyManager.enableGifBlock()
+                        } else {
+                            policyManager.disableGifBlock()
+                        }
+                    } finally {
+                        result.finish()
+                    }
+                }.start()
             }
             "com.sober.GET_GIF_BLOCK" -> {
                 resultData = policyManager.isGifBlockEnabled().toString()
