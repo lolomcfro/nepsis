@@ -14,6 +14,10 @@ export function BlockInstalls() {
   return window['go']['main']['App']['BlockInstalls']();
 }
 
+export function GetAdbStatus() {
+  return window['go']['main']['App']['GetAdbStatus']();
+}
+
 export function GetApps() {
   return window['go']['main']['App']['GetApps']();
 }
@@ -76,6 +80,10 @@ export function OpenFileDialog() {
 
 export function RemoveBlockedDomain(arg1) {
   return window['go']['main']['App']['RemoveBlockedDomain'](arg1);
+}
+
+export function RetryAdbServer() {
+  return window['go']['main']['App']['RetryAdbServer']();
 }
 
 export function RunInstall() {

@@ -43,21 +43,15 @@ func TestParseDevicesOffline(t *testing.T) {
 }
 
 func TestPollerCallsOnChangeOnConnect(t *testing.T) {
-	callCount := 0
-	var gotConnected bool
-	var gotSerial string
-
+	log := &connLog{}
 	fake := &fakeRunner{output: "List of devices attached\ntest-serial\tdevice\n"}
-	p := adb.NewPoller(fake, 50*time.Millisecond, func(connected bool, serial string) {
-		callCount++
-		gotConnected = connected
-		gotSerial = serial
-	})
+	p := adb.NewPoller(fake, 50*time.Millisecond, log.record)
 	p.Start()
 	time.Sleep(200 * time.Millisecond)
 	p.Stop()
 
-	if callCount == 0 {
+	calls, gotConnected, gotSerial := log.snapshot()
+	if calls == 0 {
 		t.Fatal("expected onChange to be called at least once")
 	}
 	if !gotConnected {
@@ -69,18 +63,16 @@ func TestPollerCallsOnChangeOnConnect(t *testing.T) {
 }
 
 func TestPollerCallsOnChangeOnDisconnect(t *testing.T) {
-	connected := true
+	log := &connLog{}
 	fake := &fakeRunner{output: "List of devices attached\ntest-serial\tdevice\n"}
-	p := adb.NewPoller(fake, 50*time.Millisecond, func(c bool, _ string) {
-		connected = c
-	})
+	p := adb.NewPoller(fake, 50*time.Millisecond, log.record)
 	p.Start()
 	time.Sleep(100 * time.Millisecond)
-	fake.output = "List of devices attached\n"
+	fake.setOutput("List of devices attached\n")
 	time.Sleep(200 * time.Millisecond)
 	p.Stop()
 
-	if connected {
+	if _, connected, _ := log.snapshot(); connected {
 		t.Error("expected connected=false after device removed")
 	}
 }

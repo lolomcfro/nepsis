@@ -8,8 +8,11 @@
     onAdminVersionMismatch,
     updateAdmin,
     getDeviceInfo,
+    getAdbStatus,
+    onAdbStatus,
+    retryAdbServer,
   } from "./lib/wails";
-  import type { ConnectionStatus } from "./lib/wails";
+  import type { ConnectionStatus, AdbStatus } from "./lib/wails";
   import Sidebar from "./components/Sidebar.svelte";
   import StatusBar from "./components/StatusBar.svelte";
   import SetupTab from "./components/SetupTab.svelte";
@@ -30,6 +33,23 @@
   } | null = null;
   let updateState: "idle" | "updating" | "success" | "error" = "idle";
   let updateError = "";
+
+  // Starts null rather than "ready", so the banner cannot flash on launch before the
+  // first real answer arrives.
+  let adb: AdbStatus | null = null;
+  let adbRetrying = false;
+
+  async function handleAdbRetry() {
+    adbRetrying = true;
+    try {
+      await retryAdbServer();
+    } catch {
+      // RetryAdbServer already pushed the failure through the adb:status event, which is
+      // what the banner renders — rethrowing here would only duplicate it.
+    } finally {
+      adbRetrying = false;
+    }
+  }
 
   async function handleUpdate() {
     updateState = "updating";
@@ -58,6 +78,17 @@
   }
 
   onMount(async () => {
+    // Subscribe before the first read: the bring-up runs concurrently with mount, so
+    // reading first would race a status change into the gap and lose it. The flag keeps
+    // the in-flight read from then overwriting a fresher event with what it captured.
+    let sawAdbEvent = false;
+    onAdbStatus((status: AdbStatus) => {
+      sawAdbEvent = true;
+      adb = status;
+    });
+    const initialAdb = await getAdbStatus();
+    if (!sawAdbEvent) adb = initialAdb;
+
     const status = await getConnectionStatus();
     connected = status.connected;
     serial = status.serial;
@@ -103,6 +134,25 @@
   <Sidebar {activeTab} on:navigate={(e) => (activeTab = e.detail)} />
 
   <div class="main">
+    <!-- Ranked above the update banner: if adb cannot run, nothing else in the window
+         can work, and offering an update the app is unable to install would only
+         mislead.
+
+         Keyed on the message, not on ready: the bring-up is still in flight for the
+         first fraction of a second, and ready is false throughout it. Gating on ready
+         alone would flash this banner on every launch. Every failure sets a message,
+         so a message is the honest signal that something actually went wrong. -->
+    {#if adb && !adb.ready && adb.error}
+      <div class="adb-banner">
+        <span class="adb-text">
+          {adb.error}
+        </span>
+        <button on:click={handleAdbRetry} disabled={adbRetrying}>
+          {adbRetrying ? "Retrying…" : "Retry"}
+        </button>
+      </div>
+    {/if}
+
     {#if versionMismatch}
       <div class="update-banner">
         {#if updateState === "idle"}
@@ -167,6 +217,40 @@
     background: var(--bg-content);
     display: flex;
     flex-direction: column;
+  }
+
+  .adb-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--color-error-bg);
+    border-bottom: 1px solid var(--color-error-border);
+    font-size: 13px;
+    color: var(--color-error-text);
+    flex-shrink: 0;
+  }
+  /* adb's own errors are multi-line and can be long; keep them readable rather than
+     letting one clip the Retry button off the edge. */
+  .adb-text {
+    flex: 1;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .adb-banner button {
+    padding: 4px 10px;
+    border: 1px solid var(--color-error-border);
+    border-radius: 4px;
+    background: var(--bg-btn-secondary);
+    color: var(--color-error-text);
+    cursor: pointer;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .adb-banner button:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
 
   .update-banner {

@@ -28,6 +28,14 @@ type App struct {
 	connected bool
 	serial    string
 
+	// adbMu guards the adb health fields, written from the startup goroutine and the
+	// poller and read by the bound getter on the Wails call thread.
+	adbMu sync.Mutex
+	// Whether adb itself is usable, as opposed to whether a phone is plugged into it.
+	// Both look like "not connected" to the user, so they are tracked apart.
+	adbReady bool
+	adbError string
+
 	// installMu serialises the lift/restore window around installs — see
 	// withInstallsAllowed. It also guards installBlockOwed, which two bound methods on
 	// separate goroutines would otherwise read and write concurrently.
@@ -57,13 +65,13 @@ func (a *App) startup(ctx context.Context) {
 	case "windows":
 		adb.SetBinary(adbWindows)
 	default:
-		// Unsupported OS — app will show an error when commands are attempted
+		a.setAdbStatus(false, fmt.Sprintf("Nepsis does not bundle adb for %s.", runtime.GOOS))
 		return
 	}
 
 	runner, err := adb.NewAutoRunner()
 	if err != nil {
-		// Surface error to frontend via connection status
+		a.setAdbStatus(false, fmt.Sprintf("Could not find or unpack adb: %v", err))
 		return
 	}
 	a.runner = runner
@@ -71,7 +79,27 @@ func (a *App) startup(ctx context.Context) {
 	a.appManager = a.commands
 
 	a.poller = adb.NewPoller(runner, 2*time.Second, a.onConnectionChange)
-	a.poller.Start()
+	a.poller.OnHealth = func(ok bool, err error) {
+		if ok {
+			a.setAdbStatus(true, "")
+			return
+		}
+		a.setAdbStatus(false, fmt.Sprintf("Lost contact with adb: %v", err))
+	}
+
+	// Bring the server up off the main thread. OnStartup runs before the window is shown,
+	// and a wedged adb takes the full serverStartTimeout to fail — blocking here would
+	// hold the whole UI hostage to it.
+	go func() {
+		if err := a.runner.EnsureServer(); err != nil {
+			a.setAdbStatus(false, fmt.Sprintf("Could not start the adb server: %v", err))
+		} else {
+			a.setAdbStatus(true, "")
+		}
+		// Poll either way. The server can still come up later — the user frees port 5037,
+		// or any adb command forks a fresh daemon — and polling is how we would find out.
+		a.poller.Start()
+	}()
 }
 
 func (a *App) onConnectionChange(connected bool, serial string) {
@@ -97,6 +125,55 @@ func (a *App) forgetInstallBlockDebt() {
 	a.installMu.Lock()
 	defer a.installMu.Unlock()
 	a.installBlockOwed = false
+}
+
+// setAdbStatus records whether adb itself is usable and pushes the change to the
+// frontend. Nothing is emitted when the state has not actually changed, so the poller can
+// call it on every tick.
+//
+// The event alone is not enough: startup finishes before the window has mounted its
+// listeners, so an early failure would be emitted into the void. GetAdbStatus is the
+// matching pull, which the frontend reads on mount.
+func (a *App) setAdbStatus(ready bool, message string) {
+	a.adbMu.Lock()
+	changed := a.adbReady != ready || a.adbError != message
+	a.adbReady = ready
+	a.adbError = message
+	a.adbMu.Unlock()
+
+	if !changed || a.ctx == nil {
+		return
+	}
+	wailsruntime.EventsEmit(a.ctx, "adb:status", map[string]interface{}{
+		"ready": ready,
+		"error": message,
+	})
+}
+
+// GetAdbStatus reports whether adb itself started. ready=false means no phone can be
+// detected at all — a different problem from a phone simply not being plugged in, and the
+// one the status bar cannot express on its own.
+func (a *App) GetAdbStatus() map[string]interface{} {
+	a.adbMu.Lock()
+	defer a.adbMu.Unlock()
+	return map[string]interface{}{
+		"ready": a.adbReady,
+		"error": a.adbError,
+	}
+}
+
+// RetryAdbServer re-runs the bring-up so the user can recover in place — free port 5037,
+// plug the cable in — without restarting Nepsis.
+func (a *App) RetryAdbServer() error {
+	if a.runner == nil {
+		return fmt.Errorf("adb is not available on this system")
+	}
+	if err := a.runner.EnsureServer(); err != nil {
+		a.setAdbStatus(false, fmt.Sprintf("Could not start the adb server: %v", err))
+		return fmt.Errorf("could not start the adb server: %w", err)
+	}
+	a.setAdbStatus(true, "")
+	return nil
 }
 
 func (a *App) maybeUpdateAdmin() {
