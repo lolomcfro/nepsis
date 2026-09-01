@@ -84,6 +84,17 @@ func (a *App) startup(ctx context.Context) {
 			a.setAdbStatus(true, "")
 			return
 		}
+		// Do not overwrite a message that is already up. The bring-up failure names the
+		// real cause ("address in use") and says the obvious remedy was already tried;
+		// this one can only report that a poll failed. Since the first poll after a failed
+		// bring-up almost always fails too, overwriting would replace the diagnostic with
+		// a generic restatement about two seconds later, every time.
+		a.adbMu.Lock()
+		wasReady, existing := a.adbReady, a.adbError
+		a.adbMu.Unlock()
+		if !wasReady && existing != "" {
+			return
+		}
 		a.setAdbStatus(false, fmt.Sprintf("Lost contact with adb: %v", err))
 	}
 

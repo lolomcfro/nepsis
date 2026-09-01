@@ -48,7 +48,9 @@ func (h *healthLog) snapshot() ([]bool, error) {
 	return append([]bool(nil), h.seen...), h.last
 }
 
-func TestPollerReportsHealthyOnceWhileAdbWorks(t *testing.T) {
+// Health is reported on every poll, not only on changes — the receiver deduplicates,
+// because it is the only place that sees the other writers of that state.
+func TestPollerReportsHealthEveryPoll(t *testing.T) {
 	runner := &lockedRunner{output: "List of devices attached\ntest-serial\tdevice\n"}
 	log := &healthLog{}
 
@@ -59,13 +61,20 @@ func TestPollerReportsHealthyOnceWhileAdbWorks(t *testing.T) {
 	p.Stop()
 
 	seen, _ := log.snapshot()
-	// Many polls, one report: the banner must not be re-rendered on every tick.
-	if len(seen) != 1 || !seen[0] {
-		t.Fatalf("expected exactly one healthy report, got %v", seen)
+	if len(seen) < 2 {
+		t.Fatalf("expected a report per poll, got %v", seen)
+	}
+	for i, ok := range seen {
+		if !ok {
+			t.Fatalf("report %d should be healthy, got %v", i, seen)
+		}
 	}
 }
 
-func TestPollerReportsUnhealthyWhenAdbFails(t *testing.T) {
+// Keeps reporting failure for as long as adb keeps failing. Latching after the first
+// report would let an optimistic write elsewhere — a retry that marked adb ready — stand
+// uncorrected while every poll was still failing.
+func TestPollerKeepsReportingUnhealthyWhileAdbFails(t *testing.T) {
 	runner := &lockedRunner{output: "List of devices attached\ntest-serial\tdevice\n"}
 	log := &healthLog{}
 
@@ -78,8 +87,25 @@ func TestPollerReportsUnhealthyWhenAdbFails(t *testing.T) {
 	p.Stop()
 
 	seen, lastErr := log.snapshot()
-	if len(seen) != 2 || !seen[0] || seen[1] {
-		t.Fatalf("expected healthy then unhealthy, got %v", seen)
+	if len(seen) < 2 {
+		t.Fatalf("expected several reports, got %v", seen)
+	}
+	if !seen[0] {
+		t.Errorf("expected the first report to be healthy, got %v", seen)
+	}
+	if seen[len(seen)-1] {
+		t.Errorf("expected the last report to be unhealthy, got %v", seen)
+	}
+	// More than one failing report, so a stale "ready" written elsewhere is corrected
+	// rather than latched.
+	failures := 0
+	for _, ok := range seen {
+		if !ok {
+			failures++
+		}
+	}
+	if failures < 2 {
+		t.Errorf("expected repeated unhealthy reports, got %v", seen)
 	}
 	// The cause has to survive to the UI — "adb is broken" with no reason is the exact
 	// dead end this reporting exists to remove.
@@ -103,8 +129,14 @@ func TestPollerHealthRecoversWithoutRestart(t *testing.T) {
 	p.Stop()
 
 	seen, _ := log.snapshot()
-	if len(seen) != 2 || seen[0] || !seen[1] {
-		t.Fatalf("expected unhealthy then healthy, got %v", seen)
+	if len(seen) < 2 {
+		t.Fatalf("expected several reports, got %v", seen)
+	}
+	if seen[0] {
+		t.Errorf("expected the first report to be unhealthy, got %v", seen)
+	}
+	if !seen[len(seen)-1] {
+		t.Errorf("expected the last report to be healthy, got %v", seen)
 	}
 }
 

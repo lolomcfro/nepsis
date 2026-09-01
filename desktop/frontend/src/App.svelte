@@ -43,9 +43,12 @@
     adbRetrying = true;
     try {
       await retryAdbServer();
-    } catch {
-      // RetryAdbServer already pushed the failure through the adb:status event, which is
-      // what the banner renders — rethrowing here would only duplicate it.
+    } catch (e: any) {
+      // Render the rejection rather than waiting for an adb:status event. Not every
+      // failure emits one: when there is no runner at all — an unsupported OS, or adb
+      // never unpacked — the retry cannot change any state, so nothing is emitted and the
+      // click would otherwise look like it did nothing.
+      adb = { ready: false, error: e?.message ?? String(e) };
     } finally {
       adbRetrying = false;
     }
