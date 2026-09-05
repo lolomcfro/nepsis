@@ -1,3 +1,6 @@
+// Covers the exec-based Runner, which does not exist on js/wasm — see runner.go.
+//go:build !js
+
 package adb_test
 
 import (

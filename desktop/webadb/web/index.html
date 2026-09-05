@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nepsis WebUSB prototype</title>
+    <style>
+      body {
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        margin: 0;
+        padding: 1.5rem;
+        display: grid;
+        gap: 1rem;
+        grid-template-columns: minmax(280px, 22rem) 1fr;
+        align-items: start;
+        background: #111;
+        color: #eee;
+      }
+      h1 {
+        grid-column: 1 / -1;
+        font-size: 1.1rem;
+        margin: 0;
+      }
+      fieldset {
+        border: 1px solid #333;
+        border-radius: 6px;
+        margin: 0 0 0.75rem;
+      }
+      legend {
+        color: #999;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      button {
+        font: inherit;
+        margin: 0.15rem;
+        padding: 0.3rem 0.6rem;
+        background: #222;
+        color: #eee;
+        border: 1px solid #444;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        background: #2c2c2c;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      input {
+        font: inherit;
+        width: 100%;
+        box-sizing: border-box;
+        margin: 0.25rem 0;
+        padding: 0.3rem;
+        background: #1a1a1a;
+        color: #eee;
+        border: 1px solid #444;
+        border-radius: 4px;
+      }
+      #log {
+        background: #000;
+        border: 1px solid #333;
+        border-radius: 6px;
+        padding: 0.75rem;
+        height: 80vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>
+      Nepsis device layer over WebUSB — <code>adb/commands.go</code> compiled to
+      WASM, unmodified
+    </h1>
+
+    <div>
+      <fieldset>
+        <legend>Connection</legend>
+        <button id="connect">Connect phone</button>
+        <button id="disconnect">Disconnect</button>
+        <button id="listDevices">devices</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Read state</legend>
+        <button id="deviceInfo">deviceInfo</button>
+        <button id="isDeviceOwnerInstalled">isDeviceOwner</button>
+        <button id="installedAdminVersion">adminVersion</button>
+        <button id="countGoogleAccounts">googleAccounts</button>
+        <button id="listApps">listApps</button>
+        <button id="getGifBlockEnabled">gifBlock?</button>
+        <button id="getInstallsBlocked">installsBlocked?</button>
+        <button id="getPrivateDnsBypassing">dnsBypass?</button>
+        <button id="getBlockedDomains">blockedDomains</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>App control</legend>
+        <input id="pkg" placeholder="com.example.app" />
+        <button id="hideApp">hideApp</button>
+        <button id="showApp">showApp</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Domains</legend>
+        <input id="domain" placeholder="media.giphy.com" />
+        <button id="addBlockedDomain">add</button>
+        <button id="removeBlockedDomain">remove</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Install</legend>
+        <input id="apk" type="file" accept=".apk" />
+        <button id="installAPK">installAPK</button>
+      </fieldset>
+    </div>
+
+    <pre id="log"></pre>
+
+    <script src="wasm_exec.js"></script>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

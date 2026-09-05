@@ -1,3 +1,8 @@
+// Runner shells out to the bundled adb binary. It is excluded from js/wasm builds,
+// where there is no process to exec and no filesystem to extract a binary onto —
+// see runner_js.go for the Executor the browser build uses instead.
+//go:build !js
+
 package adb
 
 import (
