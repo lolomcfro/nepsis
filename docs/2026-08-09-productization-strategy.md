@@ -12,6 +12,16 @@ Research date: 2026-08-09
 > mind. The stalkerware conclusion still stands, but the permission set it was based on is
 > now smaller: `RECEIVE_BOOT_COMPLETED`, `QUERY_ALL_PACKAGES`, `INTERNET`.
 
+> **Status note, 2026-09-04.** Two further corrections, detailed in
+> [`2026-09-04-adb-decoupling.md`](2026-09-04-adb-decoupling.md). **Wall 3 is narrower than
+> described below:** developer verification Phase 1 (30 Sep 2026) covers only seven designated
+> app stores in the four named countries — direct APK sideloading is untouched until the 2027
+> global phase, and apps installed by an enterprise DPC are exempt indefinitely. **Path B's
+> prerequisite has landed:** the manifest now has a real label and icon, and `READ_CONTACTS` is
+> gone, so the Play Protect appeal is unblocked. That follow-on also costs a fifth option this
+> document does not consider — keeping ADB for provisioning while replacing it as the command
+> transport.
+
 ## TL;DR
 
 The assumption in the premise — "real IT products can't be using ADB, so there must be a
