@@ -28,10 +28,21 @@ type Runner struct {
 // adbBinary is set at startup by main package via SetBinary.
 var adbBinary []byte
 
+// adbCompanions holds files that must sit next to the ADB binary, keyed by
+// file name. On Windows adb.exe imports AdbWinApi.dll at load time and will not
+// start without it; Windows looks for it in the executable's own directory.
+var adbCompanions map[string][]byte
+
 // SetBinary injects the platform-appropriate ADB binary bytes.
 // Must be called before NewRunner().
 func SetBinary(b []byte) {
 	adbBinary = b
+}
+
+// SetCompanions injects files to extract alongside the ADB binary, keyed by
+// file name. Must be called before NewRunner().
+func SetCompanions(files map[string][]byte) {
+	adbCompanions = files
 }
 
 // NewSystemRunner returns a Runner using the system `adb` binary from PATH.
@@ -73,6 +84,12 @@ func NewRunner() (*Runner, error) {
 
 	if err := os.WriteFile(path, adbBinary, 0755); err != nil {
 		return nil, fmt.Errorf("write adb binary: %w", err)
+	}
+
+	for file, data := range adbCompanions {
+		if err := os.WriteFile(filepath.Join(dir, filepath.Base(file)), data, 0644); err != nil {
+			return nil, fmt.Errorf("write %s: %w", file, err)
+		}
 	}
 
 	return &Runner{path: path}, nil

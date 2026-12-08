@@ -64,6 +64,10 @@ func (a *App) startup(ctx context.Context) {
 		adb.SetBinary(adbDarwin)
 	case "windows":
 		adb.SetBinary(adbWindows)
+		adb.SetCompanions(map[string][]byte{
+			"AdbWinApi.dll":    adbWinAPI,
+			"AdbWinUsbApi.dll": adbWinUsbAPI,
+		})
 	default:
 		a.setAdbStatus(false, fmt.Sprintf("Nepsis does not bundle adb for %s.", runtime.GOOS))
 		return
