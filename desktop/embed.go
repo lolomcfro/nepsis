@@ -14,6 +14,15 @@ var adbDarwin []byte
 //go:embed assets/adb/windows/adb.exe
 var adbWindows []byte
 
+// adb.exe will not start without these next to it; they ship together in the
+// same platform-tools release and must be updated with it.
+//
+//go:embed assets/adb/windows/AdbWinApi.dll
+var adbWinAPI []byte
+
+//go:embed assets/adb/windows/AdbWinUsbApi.dll
+var adbWinUsbAPI []byte
+
 //go:embed assets/sober-admin.apk
 var soberAdminAPK []byte
 

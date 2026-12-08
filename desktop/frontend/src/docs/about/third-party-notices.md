@@ -39,8 +39,10 @@ Android SDK Platform-Tools (adb) 37.0.0
     License: Apache License 2.0
     https://developer.android.com/tools/releases/platform-tools
 
-    Unmodified `adb` executables for Linux, macOS, and Windows are embedded in
-    the Nepsis binary and extracted to a temporary directory at runtime.
+    Unmodified `adb` executables for Linux, macOS, and Windows (with the
+    `AdbWinApi.dll` and `AdbWinUsbApi.dll` libraries it needs on Windows) are
+    embedded in the Nepsis binary and extracted to a temporary directory at
+    runtime.
 
 Go components (compiled into the Nepsis binary)
 -----------------------------------------------
