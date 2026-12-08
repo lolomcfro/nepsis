@@ -56,6 +56,10 @@ func (a *App) startup(ctx context.Context) {
 		adb.SetBinary(adbDarwin)
 	case "windows":
 		adb.SetBinary(adbWindows)
+		adb.SetCompanions(map[string][]byte{
+			"AdbWinApi.dll":    adbWinAPI,
+			"AdbWinUsbApi.dll": adbWinUsbAPI,
+		})
 	default:
 		// Unsupported OS — app will show an error when commands are attempted
 		return
