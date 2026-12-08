@@ -8,6 +8,8 @@ export function AllowInstalls():Promise<void>;
 
 export function BlockInstalls():Promise<void>;
 
+export function GetAdbStatus():Promise<Record<string, any>>;
+
 export function GetApps():Promise<Array<adb.App>>;
 
 export function GetBlockedDomains():Promise<Array<string>>;
@@ -39,6 +41,8 @@ export function OpenAccountSettings():Promise<void>;
 export function OpenFileDialog():Promise<string>;
 
 export function RemoveBlockedDomain(arg1:string):Promise<void>;
+
+export function RetryAdbServer():Promise<void>;
 
 export function RunInstall():Promise<void>;
 
