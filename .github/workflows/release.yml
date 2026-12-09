@@ -94,6 +94,15 @@ jobs:
           wails build
           tar czf nepsis-linux-amd64.tar.gz -C build/bin nepsis
 
+      # windows-latest no longer ships NSIS, and `wails build -nsis` only warns
+      # "makensis not found" and exits 1 without it.
+      - name: Install NSIS (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
       - name: Build desktop app (Windows)
         if: matrix.platform == 'windows'
         working-directory: desktop
