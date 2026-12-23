@@ -71,8 +71,11 @@ class PolicyManager(
     fun applyRestrictions() {
         dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         blockInstalls()
-        applyUserLockdown()
+        // Remove first, lock second. If setup runs while a guest is in the foreground, setting
+        // DISALLOW_USER_SWITCH first would pin the phone inside that unrestricted guest before
+        // we try to get rid of it.
         removeSecondaryUsers()
+        applyUserLockdown()
     }
 
     /**
@@ -132,9 +135,11 @@ class PolicyManager(
     }
 
     /**
-     * Delete any guest or secondary user that already exists. DISALLOW_USER_SWITCH already makes
-     * them unreachable; this removes them outright, since a user nobody can reach is only waiting
-     * for the restriction to be lifted.
+     * Delete any guest or secondary user that already exists, and app-clone and Private Space
+     * profiles with them: getSecondaryUsers excludes only the system user and managed profiles.
+     * That is intended, since every one of them is a copy of the phone outside our restrictions,
+     * and profiles are not covered by DISALLOW_USER_SWITCH at all. It does wipe their data, which
+     * the docs warn about.
      *
      * Only part of setup, never of the automatic MY_PACKAGE_REPLACED path: deleting a user wipes
      * its data, and that should only follow from someone deliberately running setup.

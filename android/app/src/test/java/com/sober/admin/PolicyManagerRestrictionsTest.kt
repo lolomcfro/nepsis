@@ -9,6 +9,7 @@ import android.util.Log
 import org.junit.Test
 import org.mockito.Mockito.mockStatic
 import org.mockito.kotlin.any
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -125,6 +126,22 @@ class PolicyManagerRestrictionsTest {
         mockStatic(Log::class.java).use { policyManagerOn(35).applyUserLockdown() }
         verify(dpm).addUserRestriction(admin, "no_add_private_profile")
         verify(dpm).addUserRestriction(admin, UserManager.DISALLOW_USER_SWITCH)
+    }
+
+    // Locking switching first would strand a foreground guest: it could no longer be switched
+    // away from before we tried to remove it.
+    @Test
+    fun `existing users are removed before switching is locked`() {
+        val guest: UserHandle = mock()
+        whenever(dpm.getSecondaryUsers(admin)).thenReturn(listOf(guest))
+        whenever(dpm.removeUser(any(), any())).thenReturn(true)
+
+        policyManagerOn(35).applyRestrictions()
+
+        inOrder(dpm) {
+            verify(dpm).removeUser(admin, guest)
+            verify(dpm).addUserRestriction(admin, UserManager.DISALLOW_USER_SWITCH)
+        }
     }
 
     // One user that refuses to go must not stop the rest from being removed.
