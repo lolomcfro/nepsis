@@ -14,6 +14,9 @@ class PolicyManager(
     private val context: Context,
     private val dpm: DevicePolicyManager,
     private val admin: ComponentName,
+    // Injected so tests can exercise the version gates: under plain JUnit the android.jar stub
+    // reports SDK_INT as 0, which would skip every gated call.
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     fun hideApp(packageName: String) {
         dpm.setApplicationHidden(admin, packageName, true)
@@ -68,6 +71,92 @@ class PolicyManager(
     fun applyRestrictions() {
         dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         blockInstalls()
+        applyUserLockdown()
+        removeSecondaryUsers()
+    }
+
+    /**
+     * Close every route to a second Android user, where none of this app's restrictions apply.
+     *
+     * User restrictions, hidden apps and suspended apps all belong to the user they were set on.
+     * A guest or secondary user starts from a clean, unrestricted phone, so being able to add or
+     * switch to one undoes the whole lockdown. Some ROMs (BlueFox, for one) put "Add guest" right
+     * in quick settings.
+     *
+     * - DISALLOW_ADD_USER: Android's createUser path refuses guests under this too, not just full
+     *   users.
+     * - DISALLOW_USER_SWITCH: covers any user that already exists, including from the lock screen.
+     * - no_add_clone_profile / no_add_private_profile: Android 14's app clones and Android 15's
+     *   Private Space are profiles rather than users, but each holds apps outside our
+     *   restrictions all the same. Both keys are spelled out: the clone constant is hidden in the
+     *   API 34 SDK this builds against, and the private-profile one is API 35.
+     *
+     * Each one is gated on the API level that introduced it; setting a key the platform doesn't
+     * know is a silent no-op today, but nothing promises that.
+     *
+     * Also run on MY_PACKAGE_REPLACED, so phones set up before this existed get it the moment the
+     * desktop updates the admin, without re-running setup. Safe to repeat.
+     */
+    fun applyUserLockdown() {
+        userLockdownRestrictions().forEach { key ->
+            eachIndependently("add", key) { dpm.addUserRestriction(admin, key) }
+        }
+    }
+
+    private fun clearUserLockdown() {
+        userLockdownRestrictions().forEach { key ->
+            eachIndependently("clear", key) { dpm.clearUserRestriction(admin, key) }
+        }
+    }
+
+    // A platform that refuses one key (an OEM build, or a hidden key a given release won't let a
+    // Device Owner set) must not cost us the rest — least of all DISALLOW_ADD_USER.
+    private inline fun eachIndependently(
+        verb: String,
+        key: String,
+        block: () -> Unit,
+    ) {
+        try {
+            block()
+        } catch (e: Exception) {
+            Log.e("SoberPolicy", "$verb user restriction $key failed: $e")
+        }
+    }
+
+    private fun userLockdownRestrictions(): List<String> {
+        val keys = mutableListOf(UserManager.DISALLOW_ADD_USER)
+        if (sdkInt >= Build.VERSION_CODES.P) keys += UserManager.DISALLOW_USER_SWITCH
+        if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) keys += DISALLOW_ADD_CLONE_PROFILE
+        if (sdkInt >= API_VANILLA_ICE_CREAM) keys += DISALLOW_ADD_PRIVATE_PROFILE
+        return keys
+    }
+
+    /**
+     * Delete any guest or secondary user that already exists. DISALLOW_USER_SWITCH already makes
+     * them unreachable; this removes them outright, since a user nobody can reach is only waiting
+     * for the restriction to be lifted.
+     *
+     * Only part of setup, never of the automatic MY_PACKAGE_REPLACED path: deleting a user wipes
+     * its data, and that should only follow from someone deliberately running setup.
+     *
+     * getSecondaryUsers is API 28. Below that, DISALLOW_ADD_USER still stops new ones.
+     */
+    private fun removeSecondaryUsers() {
+        if (sdkInt < Build.VERSION_CODES.P) return
+        val users =
+            try {
+                dpm.getSecondaryUsers(admin)
+            } catch (e: Exception) {
+                Log.e("SoberPolicy", "getSecondaryUsers failed: $e")
+                return
+            }
+        users.forEach { user ->
+            try {
+                if (!dpm.removeUser(admin, user)) Log.e("SoberPolicy", "removeUser($user) returned false")
+            } catch (e: Exception) {
+                Log.e("SoberPolicy", "removeUser($user) failed: $e")
+            }
+        }
     }
 
     /**
@@ -83,6 +172,7 @@ class PolicyManager(
     fun clearRestrictions() {
         dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         allowInstalls()
+        clearUserLockdown()
     }
 
     /**
@@ -224,5 +314,15 @@ class PolicyManager(
         } catch (e: Exception) {
             false
         }
+    }
+
+    private companion object {
+        const val API_VANILLA_ICE_CREAM = 35
+
+        // UserManager.DISALLOW_ADD_CLONE_PROFILE, @hide in the API 34 SDK.
+        const val DISALLOW_ADD_CLONE_PROFILE = "no_add_clone_profile"
+
+        // UserManager.DISALLOW_ADD_PRIVATE_PROFILE, API 35.
+        const val DISALLOW_ADD_PRIVATE_PROFILE = "no_add_private_profile"
     }
 }

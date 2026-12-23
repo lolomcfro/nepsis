@@ -156,6 +156,22 @@ class CommandReceiver : BroadcastReceiver() {
                     }
                 }.start()
             }
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                // The desktop updates this app with `adb install -r`, which is the only moment an
+                // already-configured phone runs new code without re-running setup. Re-assert the
+                // user lockdown here so a restriction added in a later version actually reaches
+                // those phones. Restrictions only — never anything destructive.
+                //
+                // Guarded because after a reset the app may still be installed without Device
+                // Owner, and addUserRestriction would throw SecurityException.
+                if (dpm.isDeviceOwnerApp(context.packageName)) {
+                    try {
+                        policyManager.applyUserLockdown()
+                    } catch (e: Exception) {
+                        android.util.Log.e("SoberPolicy", "applyUserLockdown after update failed: $e")
+                    }
+                }
+            }
             "android.intent.action.PACKAGE_REPLACED" -> {
                 // No-op: stateless design means we cannot know which apps should be hidden.
                 // If a background update resets a hidden app's visibility, the user

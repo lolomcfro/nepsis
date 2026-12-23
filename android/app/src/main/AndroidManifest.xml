@@ -62,6 +62,14 @@
                 <action android:name="android.intent.action.PACKAGE_REPLACED"/>
                 <data android:scheme="package"/>
             </intent-filter>
+            <!--
+                Separate filter: the one above requires a package: data URI, and
+                MY_PACKAGE_REPLACED carries none, so it would never match there.
+                Exempt from the API 26 implicit-broadcast limits.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
         </receiver>
 
         <!--
