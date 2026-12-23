@@ -38,11 +38,23 @@
         </receiver>
 
         <!--
-            Security is enforced by DevicePolicyManager (requires device owner), not by export status.
+            Only adb may send commands. This receiver runs as the Device Owner, so DPM checks
+            *its* identity, not the sender's: without a permission here any app on the phone
+            could send CLEAR_RESTRICTIONS or CLEAR_DEVICE_OWNER and undo the whole lockdown.
+            (An earlier comment claimed DPM enforced this. It does not.)
+
+            DUMP is held by the adb shell user and cannot be obtained by a normal app; its
+            protection level is signature|privileged|development, and "development" grants
+            need adb, which can send these commands anyway. The system's own broadcasts
+            (MY_PACKAGE_REPLACED, PACKAGE_REPLACED) come from the system uid and are not
+            subject to the check. Nothing in this app sends to this receiver itself.
+
+            Do not remove: CommandReceiverPermissionTest fails the build without it.
         -->
         <receiver
             android:name=".CommandReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="com.sober.HIDE_APP"/>
                 <action android:name="com.sober.SHOW_APP"/>
