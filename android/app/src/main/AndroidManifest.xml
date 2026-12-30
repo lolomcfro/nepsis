@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
     <!-- Required so GifBlockVpnService can open its upstream socket to forward allowed DNS. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Lets the filter see the current network's DNS servers, its fallback when 1.1.1.1 is blocked. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 
     <!--
         A nameless, iconless app holding QUERY_ALL_PACKAGES and a VpnService

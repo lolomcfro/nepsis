@@ -7,10 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
 import java.net.InetAddress
-import java.net.InetSocketAddress
 
 /**
  * A minimal on-device DNS-sinkhole VpnService that drops GIF-provider hostnames plus any
@@ -36,7 +33,7 @@ class GifBlockVpnService : VpnService() {
         // Virtual addresses that exist only inside the tun.
         private const val TUN_ADDRESS = "10.111.222.1"
         private const val DNS_ADDRESS = "10.111.222.2" // fake resolver the OS sends queries to
-        private const val UPSTREAM_DNS = "1.1.1.1" // real resolver for allowed queries
+        private const val UPSTREAM_DNS = "1.1.1.1" // first choice for allowed queries; see UpstreamResolver
 
         // Always blocked, on top of whatever the user adds via BlocklistStore. These are the
         // GIF-provider hosts the filter was built for; keeping them in code means the feature
@@ -83,6 +80,8 @@ class GifBlockVpnService : VpnService() {
     private val writeLock = Any()
 
     private lateinit var blocklistStore: BlocklistStore
+    private lateinit var networkDns: NetworkDnsServers
+    private lateinit var upstream: UpstreamResolver
 
     // Snapshot of the user's blocked domains. handlePacket() runs on the tun read loop, so it
     // must never touch SharedPreferences directly — this is refreshed only when the list changes.
@@ -100,6 +99,14 @@ class GifBlockVpnService : VpnService() {
         blocklistStore = BlocklistStore(this)
         userSuffixes = blocklistStore.getDomains()
         blocklistStore.registerListener(blocklistListener)
+        networkDns = NetworkDnsServers(this) { upstream.reset() }
+        upstream =
+            UpstreamResolver(
+                primary = InetAddress.getByName(UPSTREAM_DNS),
+                networkServers = networkDns::current,
+                protect = { protect(it) },
+            )
+        networkDns.start()
     }
 
     override fun onStartCommand(
@@ -162,6 +169,7 @@ class GifBlockVpnService : VpnService() {
 
     override fun onDestroy() {
         blocklistStore.unregisterListener(blocklistListener)
+        networkDns.stop()
         stopVpn()
         super.onDestroy()
     }
@@ -253,26 +261,11 @@ class GifBlockVpnService : VpnService() {
         clientPort: Int,
         output: FileOutputStream,
     ) {
-        var socket: DatagramSocket? = null
         try {
-            socket = DatagramSocket()
-            // protect() keeps this socket off the tun, avoiding an infinite loop.
-            if (!protect(socket)) {
-                Log.w(TAG, "protect() failed; dropping forwarded query")
-                return
-            }
-            socket.soTimeout = 5000
-            val upstream = InetSocketAddress(InetAddress.getByName(UPSTREAM_DNS), DNS_PORT)
-            socket.send(DatagramPacket(query, query.size, upstream))
-            val buf = ByteArray(4096)
-            val reply = DatagramPacket(buf, buf.size)
-            socket.receive(reply)
-            val response = buf.copyOfRange(0, reply.length)
+            val response = upstream.resolve(query) ?: return
             writePacket(output, resolverIp, clientIp, DNS_PORT, clientPort, response)
         } catch (e: Exception) {
             Log.w(TAG, "upstream forward failed: $e")
-        } finally {
-            socket?.close()
         }
     }
 
