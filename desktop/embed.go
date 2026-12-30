@@ -28,4 +28,4 @@ var soberAdminAPK []byte
 
 // BundledAdminVersion is the versionCode of the embedded sober-admin.apk.
 // Bump this whenever assets/sober-admin.apk is replaced.
-const BundledAdminVersion = 15
+const BundledAdminVersion = 16
