@@ -3,6 +3,7 @@ package com.sober.admin
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import java.io.FileInputStream
@@ -130,6 +131,11 @@ class GifBlockVpnService : VpnService() {
                 .apply {
                     for (ip in BLOCKED_IPV4) addRoute(InetAddress.getByAddress(ip), 32)
                     addRoute(InetAddress.getByName(BLOCKED_IPV6_PREFIX), BLOCKED_IPV6_PREFIXLEN)
+                    // Apps targeting API 29+ get a VPN that is metered by default, whatever it runs
+                    // over. That makes Wi-Fi look like mobile data to every app, so anything waiting
+                    // for unmetered (Google Photos backup, for one) never runs. false means inherit
+                    // from the underlying network: Wi-Fi is unmetered, mobile data still metered.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setMetered(false)
                 }
                 .setBlocking(true)
                 .establish()
