@@ -366,7 +366,8 @@
               <p class="hint">
                 One exception worth naming: with the Distraction Filter on, the
                 phone's DNS lookups are answered on the device and anything not
-                blocked is passed to Cloudflare's public resolver (1.1.1.1).
+                blocked is passed to Cloudflare's public resolver (1.1.1.1), or
+                to the network's own resolver if Cloudflare does not answer.
                 That is how the filter works, and it is the same kind of lookup
                 your phone already makes — but it does mean the filter is not
                 strictly offline.

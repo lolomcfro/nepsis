@@ -2,7 +2,7 @@
 
 The Distraction Filter blocks websites and in-app GIF pickers on the phone. It runs on the device itself as a local VPN. There is no Nepsis server, no account, and no record of your browsing kept anywhere.
 
-Lookups for blocked sites are refused on the phone and go no further. Every other lookup is forwarded to Cloudflare's public resolver at `1.1.1.1`, which the filter uses in place of whatever resolver the network would normally hand out.
+Lookups for blocked sites are refused on the phone and go no further. Every other lookup is forwarded to Cloudflare's public resolver at `1.1.1.1`, which the filter uses in place of whatever resolver the network would normally hand out. If Cloudflare does not answer — some office, school and hotel networks block it — the lookup also goes to the network's own resolver, as it would without the filter. Blocked sites stay blocked either way.
 
 ## Turning it on
 
