@@ -15,6 +15,8 @@ Nepsis is a desktop control panel (Go + Wails + Svelte) that locks down an Andro
 
 The desktop never talks to Android APIs directly. It shells out to `adb` and sends `am broadcast` intents (actions like `com.sober.HIDE_APP`, `com.sober.APPLY_RESTRICTIONS`, `com.sober.LIST_APPS`) to SoberAdmin's `CommandReceiver`, which invokes `DevicePolicyManager`. Adding a new device operation means: add the action + handler in the Android `CommandReceiver`/`PolicyManager`, then add the matching `am broadcast` call in `desktop/adb/commands.go`.
 
+`CommandReceiver` is exported but requires `android.permission.DUMP`, which the adb shell user holds and normal apps cannot get. It runs as Device Owner, so without that guard any app on the phone could broadcast `CLEAR_RESTRICTIONS` or `CLEAR_DEVICE_OWNER` and undo the lockdown. Do not remove it; `CommandReceiverPermissionTest` fails the build if you do.
+
 Caveat: `am broadcast` always prints `result=0` regardless of success, so results that need a return value are written to a file on the phone and pulled back via ADB (see `LIST_APPS` / `GET_BLOCKED_DOMAINS`).
 
 That exchange file lives in the admin's **external** files directory (`/sdcard/Android/data/com.sober.admin/files`, `exchangeDir` in `adb/commands.go`, `exchangeFile()` in `CommandReceiver.kt`) — reachable by `adb shell` without `run-as`. It deliberately does **not** use the app's private cache dir: reading that needs `run-as`, `run-as` needs a debuggable build, and shipping a debuggable release exposed the app's storage and logcat to anyone with USB access. Do not reintroduce `run-as`; `TestReturnChannelNeverUsesRunAs` fails the build if you do.
