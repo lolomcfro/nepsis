@@ -75,6 +75,17 @@ class PrivateDnsStoreTest {
         assertEquals("dns.example.net", s.previousHost())
     }
 
+    // The filter never pins a provider, so a different one can only be the user's newer choice.
+    @Test
+    fun `a newer provider replaces the saved one`() {
+        val s = store()
+        setPrivateDns("hostname", "first.example.net")
+        s.rememberCurrent()
+        setPrivateDns("hostname", "second.example.net")
+        s.rememberCurrent()
+        assertEquals("second.example.net", s.previousHost())
+    }
+
     @Test
     fun `clear forgets the saved provider`() {
         setPrivateDns("hostname", "dns.example.net")

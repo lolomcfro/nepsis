@@ -20,11 +20,11 @@ The filter matches a domain and everything under it. Blocking `reddit.com` cover
 
 If an app still loads content, it may be fetching it from another domain entirely. Block that one too.
 
-## Private DNS is set to a provider (Android 9 only)
+## Private DNS is set to a provider (mostly Android 9)
 
 If Private DNS points at a specific provider, the phone's lookups travel inside an encrypted connection to that provider, bypass the filter completely, and _nothing_ is blocked.
 
-On Android 10 and above this is handled for you: turning the filter on sets Private DNS to _Automatic_ and keeps it there, so this is not the cause.
+On Android 10 and above this is handled for you: turning the filter on sets Private DNS to _Automatic_ and locks it there. If a phone refuses that, the **Apps** tab shows the same warning described below.
 
 On **Android 9**, Nepsis cannot change this setting for you. It does detect it: the **Apps** tab shows a warning under the Distraction Filter when this is happening. Open Settings → Network & internet → Private DNS on the phone and set it to _Automatic_.
 

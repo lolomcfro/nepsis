@@ -61,11 +61,11 @@ class PolicyManagerPrivateDnsTest {
         assertFalse(policyManager().isPrivateDnsBypassing())
     }
 
-    // From API 29 up, enableGifBlock's clearPrivateDns() unpins the provider itself, so
-    // reporting a bypass here would produce a warning about a setting already dealt with.
+    // With the filter off, a pinned provider on API 29+ is the user's own choice, not a bypass.
+    // The filter-on case needs a mocked DPM; see PolicyManagerPrivateDnsLockTest.
     @Test
     @Config(sdk = [29])
-    fun `android 10 with a pinned provider is handled elsewhere and not reported`() {
+    fun `android 10 with a pinned provider and the filter off is not bypassing`() {
         setPrivateDnsMode("hostname")
         assertFalse(policyManager().isPrivateDnsBypassing())
     }

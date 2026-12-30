@@ -196,6 +196,7 @@ class PolicyManager(
             // NameNotFoundException / UnsupportedOperationException on odd OEM builds.
             Log.e("SoberPolicy", "setAlwaysOnVpnPackage(enable) failed: $e")
         }
+        lockPrivateDns()
         context.startService(
             Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_START),
         )
@@ -208,6 +209,15 @@ class PolicyManager(
         } catch (e: Exception) {
             Log.e("SoberPolicy", "setAlwaysOnVpnPackage(disable) failed: $e")
         }
+        // The phone refused, so the filter is still on. Stop here: unlocking or restoring a
+        // provider now would route lookups around a filter that still reports itself as on.
+        if (isGifBlockEnabled()) {
+            Log.e("SoberPolicy", "always-on VPN is still pinned; leaving the filter and Private DNS as they are")
+            return
+        }
+        // Before anything below that could throw: a lock left behind with the filter off would
+        // keep the user out of their own setting for no reason.
+        unlockPrivateDns()
         context.startService(
             Intent(context, GifBlockVpnService::class.java).setAction(GifBlockVpnService.ACTION_STOP),
         )
@@ -227,7 +237,7 @@ class PolicyManager(
      * domain would silently resolve fine. Opportunistic mode is the closest thing to "off" the
      * Device Owner API offers, and it is what we want: it unpins the specified host, and since our
      * tun's resolver doesn't advertise DoT it falls back to plaintext DNS through the sinkhole.
-     * Setting it as Device Owner also stops the user changing it back.
+     * That only sets the mode, though. lockPrivateDns() is what stops it being changed back.
      *
      * Opportunistic is Android's own default ("Automatic"), so a phone left at the default
      * ends up somewhere indistinguishable from untouched.
@@ -242,15 +252,61 @@ class PolicyManager(
      * isPrivateDnsBypassing() for the one version that leaves unhandled.
      */
     private fun clearPrivateDns() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (sdkInt < Build.VERSION_CODES.Q) return
+        // Lift our own lock first, so re-enabling never depends on whether a given build lets a
+        // Device Owner write a setting it has itself restricted.
+        unlockPrivateDns()
         // Save the user's provider before overwriting it, so disableGifBlock can put it back.
         PrivateDnsStore(context).rememberCurrent()
         try {
-            dpm.setGlobalPrivateDnsModeOpportunistic(admin)
+            // Reports failure by return code as well as by throwing.
+            val result = dpm.setGlobalPrivateDnsModeOpportunistic(admin)
+            if (result != DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
+                Log.e("SoberPolicy", "setGlobalPrivateDnsModeOpportunistic returned $result")
+            }
         } catch (e: Exception) {
             // UnsupportedOperationException on OEM builds that lock this down.
             Log.e("SoberPolicy", "setGlobalPrivateDnsModeOpportunistic failed: $e")
         }
+    }
+
+    /**
+     * Grey out Private DNS in the phone's Settings while the filter is on. Without this the user
+     * can pick a provider again straight after clearPrivateDns(), and every lookup then skips the
+     * sinkhole inside an encrypted session.
+     *
+     * Skipped in two cases, because locking would do harm rather than good:
+     * - The always-on pin did not take. The desktop then reads the filter as off and offers no
+     *   way to turn it off, so nothing would ever lift the lock.
+     * - A provider is still pinned because the phone refused to clear it. The user changing it by
+     *   hand is then the only fix, and isPrivateDnsBypassing() makes the desktop ask them to.
+     *
+     * Safe to repeat. Also run whenever the desktop asks about the bypass, so that once the user
+     * has fixed the second case by hand, the lock that was skipped gets applied.
+     */
+    fun lockPrivateDns() {
+        if (sdkInt < Build.VERSION_CODES.Q) return
+        if (!isGifBlockEnabled() || isPrivateDnsProviderPinned()) return
+        eachIndependently("add", UserManager.DISALLOW_CONFIG_PRIVATE_DNS) {
+            dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+        }
+    }
+
+    private fun unlockPrivateDns() {
+        if (sdkInt < Build.VERSION_CODES.Q) return
+        eachIndependently("clear", UserManager.DISALLOW_CONFIG_PRIVATE_DNS) {
+            dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+        }
+    }
+
+    /**
+     * Clear and lock Private DNS on a phone whose filter was already on before the lock existed.
+     * Run on MY_PACKAGE_REPLACED, since nobody turns the filter off and on after an update.
+     */
+    fun reassertPrivateDnsLock() {
+        if (!isGifBlockEnabled()) return
+        clearPrivateDns()
+        lockPrivateDns()
     }
 
     /**
@@ -264,9 +320,14 @@ class PolicyManager(
      * for the next attempt rather than being silently dropped.
      */
     private fun restorePrivateDns() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (sdkInt < Build.VERSION_CODES.Q) return
         val store = PrivateDnsStore(context)
         val host = store.previousHost() ?: return
+        // Already on a provider, which only the user can have chosen. Theirs is the newer choice.
+        if (isPrivateDnsProviderPinned()) {
+            store.clear()
+            return
+        }
         try {
             // Reports failure by return code rather than by throwing: a host that no longer
             // serves DoT comes back as PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING with no
@@ -286,8 +347,8 @@ class PolicyManager(
     }
 
     /**
-     * True when Private DNS names a provider on a device too old for clearPrivateDns() to unpin
-     * it — i.e. the filter is running but cannot see a single lookup.
+     * True when Private DNS names a provider the filter could not unpin — i.e. the filter is
+     * running but cannot see a single lookup.
      *
      * setGlobalPrivateDnsModeOpportunistic arrived in API 29, Private DNS in API 28, and minSdk
      * here is 26. That leaves exactly one version, Android 9, where a user-configured DoT host
@@ -296,12 +357,19 @@ class PolicyManager(
      * all. There is no Device Owner API to fix it on that version, so report it instead and let
      * the desktop tell the user what to change.
      *
-     * Below API 28 there is no Private DNS to bypass, and from API 29 up clearPrivateDns() has
-     * already dealt with it — both are false.
+     * From API 29 up clearPrivateDns() and lockPrivateDns() should make this impossible, but both
+     * can be refused by an OEM build, so the real mode is checked there too. Only while the filter
+     * is on: with it off, a pinned provider is just the user's own setting.
+     *
+     * Below API 28 there is no Private DNS to bypass.
      */
     fun isPrivateDnsBypassing(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return false
+        if (sdkInt < Build.VERSION_CODES.P) return false
+        if (sdkInt >= Build.VERSION_CODES.Q && !isGifBlockEnabled()) return false
+        return isPrivateDnsProviderPinned()
+    }
+
+    private fun isPrivateDnsProviderPinned(): Boolean {
         return try {
             // Settings.Global.PRIVATE_DNS_MODE is @hide, so the key is spelled out. "hostname" is
             // the mode that pins a provider; "off" and "opportunistic" both stay visible to us.

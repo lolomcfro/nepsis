@@ -96,6 +96,8 @@ class CommandReceiver : BroadcastReceiver() {
                 resultData = policyManager.isGifBlockEnabled().toString()
             }
             "com.sober.GET_PRIVATE_DNS_BYPASS" -> {
+                // Catches up on a lock that was skipped while a provider was still pinned.
+                policyManager.lockPrivateDns()
                 resultData = policyManager.isPrivateDnsBypassing().toString()
             }
             "com.sober.ADD_BLOCKED_DOMAIN" -> {
@@ -169,6 +171,11 @@ class CommandReceiver : BroadcastReceiver() {
                         policyManager.applyUserLockdown()
                     } catch (e: Exception) {
                         android.util.Log.e("SoberPolicy", "applyUserLockdown after update failed: $e")
+                    }
+                    try {
+                        policyManager.reassertPrivateDnsLock()
+                    } catch (e: Exception) {
+                        android.util.Log.e("SoberPolicy", "reassertPrivateDnsLock after update failed: $e")
                     }
                 }
             }

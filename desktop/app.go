@@ -464,7 +464,7 @@ func (a *App) GetGifBlockEnabled() (bool, error) {
 }
 
 // GetPrivateDnsBypassing reports whether a Private DNS provider is defeating the site filter
-// on a phone too old for SoberAdmin to clear it (Android 9 only — see the adb method).
+// because SoberAdmin could not clear it (normally Android 9 only — see the adb method).
 func (a *App) GetPrivateDnsBypassing() (bool, error) {
 	if !a.connected {
 		return false, fmt.Errorf("no phone connected")
