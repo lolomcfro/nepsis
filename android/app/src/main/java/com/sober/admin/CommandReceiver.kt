@@ -96,6 +96,8 @@ class CommandReceiver : BroadcastReceiver() {
                 resultData = policyManager.isGifBlockEnabled().toString()
             }
             "com.sober.GET_PRIVATE_DNS_BYPASS" -> {
+                // Catches up on a lock that was skipped while a provider was still pinned.
+                policyManager.lockPrivateDns()
                 resultData = policyManager.isPrivateDnsBypassing().toString()
             }
             "com.sober.ADD_BLOCKED_DOMAIN" -> {

@@ -42,12 +42,12 @@ class PrivateDnsStore(private val context: Context) {
      * Record the currently pinned provider, if there is one. Called immediately before the
      * filter clears Private DNS.
      *
-     * Deliberately does not overwrite an existing entry: enabling the filter twice without
-     * disabling it in between would otherwise save the value the filter itself put there
-     * (Automatic) and lose the user's real choice.
+     * A pinned provider always replaces an older entry. The filter itself only ever sets
+     * Automatic, so a hostname here is the user's own latest choice. Any other mode leaves the
+     * entry alone: enabling the filter twice without disabling it in between finds the Automatic
+     * the filter put there, which must not cost the user their real choice.
      */
     fun rememberCurrent() {
-        if (prefs.contains(KEY_HOST)) return
         val mode = readSetting(SETTING_MODE)
         if (mode != MODE_HOSTNAME) return
         val host = readSetting(SETTING_SPECIFIER)?.trim()

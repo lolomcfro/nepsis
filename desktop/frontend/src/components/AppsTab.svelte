@@ -33,9 +33,10 @@
   // Site filter — a single device-wide on/off, like install-blocking.
   let gifBlockEnabled = false;
   let gifActing = false;
-  // A Private DNS provider the app could not clear (always the case on Android 9, which has
-  // no API for it; elsewhere only if the phone refused), which makes the filter silently inert. Tracked separately from gifBlockEnabled because the filter
-  // genuinely is on — it just cannot see anything.
+  // A Private DNS provider the app could not clear, which makes the filter silently inert.
+  // Always the case on Android 9, which has no API for it; elsewhere only if the phone
+  // refused. Tracked separately from gifBlockEnabled because the filter genuinely is on —
+  // it just cannot see anything.
   let privateDnsBypassing = false;
   // The user's own blocked sites, stored on the phone, plus the always-on
   // built-ins the APK ships with (shown for clarity, not removable).

@@ -209,6 +209,12 @@ class PolicyManager(
         } catch (e: Exception) {
             Log.e("SoberPolicy", "setAlwaysOnVpnPackage(disable) failed: $e")
         }
+        // The phone refused, so the filter is still on. Stop here: unlocking or restoring a
+        // provider now would route lookups around a filter that still reports itself as on.
+        if (isGifBlockEnabled()) {
+            Log.e("SoberPolicy", "always-on VPN is still pinned; leaving the filter and Private DNS as they are")
+            return
+        }
         // Before anything below that could throw: a lock left behind with the filter off would
         // keep the user out of their own setting for no reason.
         unlockPrivateDns()
@@ -274,8 +280,11 @@ class PolicyManager(
      *   way to turn it off, so nothing would ever lift the lock.
      * - A provider is still pinned because the phone refused to clear it. The user changing it by
      *   hand is then the only fix, and isPrivateDnsBypassing() makes the desktop ask them to.
+     *
+     * Safe to repeat. Also run whenever the desktop asks about the bypass, so that once the user
+     * has fixed the second case by hand, the lock that was skipped gets applied.
      */
-    private fun lockPrivateDns() {
+    fun lockPrivateDns() {
         if (sdkInt < Build.VERSION_CODES.Q) return
         if (!isGifBlockEnabled() || isPrivateDnsProviderPinned()) return
         eachIndependently("add", UserManager.DISALLOW_CONFIG_PRIVATE_DNS) {
@@ -314,6 +323,11 @@ class PolicyManager(
         if (sdkInt < Build.VERSION_CODES.Q) return
         val store = PrivateDnsStore(context)
         val host = store.previousHost() ?: return
+        // Already on a provider, which only the user can have chosen. Theirs is the newer choice.
+        if (isPrivateDnsProviderPinned()) {
+            store.clear()
+            return
+        }
         try {
             // Reports failure by return code rather than by throwing: a host that no longer
             // serves DoT comes back as PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING with no

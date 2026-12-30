@@ -19,6 +19,8 @@ import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockStatic
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
@@ -39,6 +41,7 @@ class PolicyManagerPrivateDnsLockTest {
 
     private val dpm: DevicePolicyManager = mock()
     private val admin: ComponentName = mock()
+    private var pinned = true
     private val prefs: SharedPreferences = mock()
     private val context: Context = mock()
 
@@ -60,7 +63,8 @@ class PolicyManagerPrivateDnsLockTest {
         whenever(prefs.edit()).thenReturn(editor)
         whenever(context.packageName).thenReturn(pkg)
         whenever(context.getSharedPreferences(any(), any())).thenReturn(prefs)
-        filterPinned(true)
+        whenever(dpm.getAlwaysOnVpnPackage(admin)).thenAnswer { if (pinned) pkg else null }
+        doAnswer { pinned = false }.whenever(dpm).setAlwaysOnVpnPackage(admin, null, false)
         privateDnsMode("opportunistic")
     }
 
@@ -69,10 +73,6 @@ class PolicyManagerPrivateDnsLockTest {
         intents.close()
         settings.close()
         log.close()
-    }
-
-    private fun filterPinned(on: Boolean) {
-        whenever(dpm.getAlwaysOnVpnPackage(admin)).thenReturn(if (on) pkg else null)
     }
 
     private fun privateDnsMode(mode: String) {
@@ -101,6 +101,34 @@ class PolicyManagerPrivateDnsLockTest {
         }
     }
 
+    // Otherwise lookups would go around a filter that still says it is on.
+    @Test
+    fun `a refused disable leaves the lock and the provider alone`() {
+        doThrow(UnsupportedOperationException()).whenever(dpm).setAlwaysOnVpnPackage(admin, null, false)
+        whenever(prefs.getString(any(), anyOrNull())).thenReturn("dns.example")
+        policyManager().disableGifBlock()
+        verify(dpm, never()).clearUserRestriction(admin, lock)
+        verify(dpm, never()).setGlobalPrivateDnsModeSpecifiedHost(any(), any())
+    }
+
+    @Test
+    fun `disabling does not replace a provider the user has since pinned`() {
+        privateDnsMode("hostname")
+        whenever(prefs.getString(any(), anyOrNull())).thenReturn("dns.example")
+        policyManager().disableGifBlock()
+        verify(dpm, never()).setGlobalPrivateDnsModeSpecifiedHost(any(), any())
+    }
+
+    @Test
+    fun `the lock is applied once the user clears the provider by hand`() {
+        privateDnsMode("hostname")
+        policyManager().enableGifBlock()
+        verify(dpm, never()).addUserRestriction(admin, lock)
+        privateDnsMode("opportunistic")
+        policyManager().lockPrivateDns()
+        verify(dpm).addUserRestriction(admin, lock)
+    }
+
     @Test
     fun `a failure stopping the service still unlocks`() {
         whenever(context.startService(any())).thenThrow(IllegalStateException("background"))
@@ -111,7 +139,7 @@ class PolicyManagerPrivateDnsLockTest {
     // The desktop would read the filter as off and never offer the command that lifts the lock.
     @Test
     fun `no lock when the always-on pin did not take`() {
-        filterPinned(false)
+        pinned = false
         policyManager().enableGifBlock()
         verify(dpm, never()).addUserRestriction(admin, lock)
     }
@@ -140,7 +168,7 @@ class PolicyManagerPrivateDnsLockTest {
 
     @Test
     fun `an update leaves private dns alone when the filter is off`() {
-        filterPinned(false)
+        pinned = false
         policyManager().reassertPrivateDnsLock()
         verify(dpm, never()).setGlobalPrivateDnsModeOpportunistic(any())
         verify(dpm, never()).addUserRestriction(any(), any())
@@ -150,7 +178,7 @@ class PolicyManagerPrivateDnsLockTest {
     fun `a provider pinned while the filter is on is reported on android 10 and up`() {
         privateDnsMode("hostname")
         assertTrue(policyManager().isPrivateDnsBypassing())
-        filterPinned(false)
+        pinned = false
         assertFalse(policyManager().isPrivateDnsBypassing())
     }
 }
