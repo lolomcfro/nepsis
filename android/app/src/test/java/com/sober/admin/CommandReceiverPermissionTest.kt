@@ -30,12 +30,12 @@ class CommandReceiverPermissionTest {
     }
 
     @Test
-    fun `command receiver accepts only senders holding DUMP`() {
+    fun `command receiver accepts only senders holding INSTALL_PACKAGES`() {
         val receiver = commandReceiver()
         assertNotNull(receiver)
         assertEquals(
-            "CommandReceiver must require android.permission.DUMP so only adb can send it commands",
-            "android.permission.DUMP",
+            "CommandReceiver must require INSTALL_PACKAGES: adb holds it, and unlike DUMP it cannot be pm-granted to an app",
+            "android.permission.INSTALL_PACKAGES",
             receiver.getAttributeNS(androidNs, "permission"),
         )
     }
