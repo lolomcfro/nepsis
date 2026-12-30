@@ -235,8 +235,8 @@ func (c *Commands) GetGifBlockEnabled() (bool, error) {
 // is running: every lookup travels inside an encrypted session to that provider and never
 // reaches the sinkhole. Nothing on the phone can correct it, so the desktop asks and warns.
 //
-// False on every other version — below Android 9 there is no Private DNS, and from Android 10
-// enabling the filter has already cleared it.
+// From Android 10 enabling the filter clears and locks the setting, so there this is true only
+// if the phone refused. Below Android 9 there is no Private DNS and it is always false.
 func (c *Commands) GetPrivateDnsBypassing() (bool, error) {
 	out, err := c.runner.Run(
 		"shell", "am", "broadcast",

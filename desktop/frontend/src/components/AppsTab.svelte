@@ -33,8 +33,8 @@
   // Site filter — a single device-wide on/off, like install-blocking.
   let gifBlockEnabled = false;
   let gifActing = false;
-  // Android 9 only: a Private DNS provider the app has no API to clear, which makes the
-  // filter silently inert. Tracked separately from gifBlockEnabled because the filter
+  // A Private DNS provider the app could not clear (always the case on Android 9, which has
+  // no API for it; elsewhere only if the phone refused), which makes the filter silently inert. Tracked separately from gifBlockEnabled because the filter
   // genuinely is on — it just cannot see anything.
   let privateDnsBypassing = false;
   // The user's own blocked sites, stored on the phone, plus the always-on
@@ -406,9 +406,9 @@
         <strong>This phone's Private DNS is set to a provider.</strong> Every
         address lookup goes to it inside an encrypted connection, so the filter
         cannot see any of them and nothing is being blocked — even while it
-        shows as on. This phone runs Android 9, where Nepsis is not allowed to
-        change the setting. On the phone, open Settings → Network &amp; internet
-        → Private DNS and choose <strong>Automatic</strong>.
+        shows as on. Nepsis was not able to change the setting on this phone
+        (Android 9 never allows it). On the phone, open Settings → Network &amp;
+        internet → Private DNS and choose <strong>Automatic</strong>.
       </p>
     {/if}
 

@@ -170,6 +170,11 @@ class CommandReceiver : BroadcastReceiver() {
                     } catch (e: Exception) {
                         android.util.Log.e("SoberPolicy", "applyUserLockdown after update failed: $e")
                     }
+                    try {
+                        policyManager.reassertPrivateDnsLock()
+                    } catch (e: Exception) {
+                        android.util.Log.e("SoberPolicy", "reassertPrivateDnsLock after update failed: $e")
+                    }
                 }
             }
             "android.intent.action.PACKAGE_REPLACED" -> {

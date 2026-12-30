@@ -55,7 +55,7 @@ Two cases it cannot put back:
 - If you had Private DNS switched **off** entirely, it comes back as _Automatic_ rather than off. Android only lets an admin app set _Automatic_ or a specific provider, so there is no way to switch it off again from here.
 - If the phone has no working internet connection at that moment, or your provider has stopped serving encrypted DNS, Android rejects the setting and it stays on _Automatic_. Nepsis keeps the provider and tries again next time the filter goes off, but a reset removes Nepsis, so there is no next time — check the setting afterwards if it mattered to you.
 
-While Nepsis is set up on the phone, Private DNS is a managed setting. The phone's own Settings screen shows it as controlled by the admin app and will generally not let you change it there, so choosing a **different** provider means removing Nepsis first: **Setup** tab → **Remove Accountability Mode**.
+While the filter is on, Private DNS is locked: the phone's own Settings screen shows it as controlled by the admin app and does not let you change it. To choose a **different** provider, turn the filter off first. Android 9 has no such lock — see below.
 
 On a phone that was left at the default, none of this changes anything.
 
@@ -71,4 +71,4 @@ Nepsis detects this and shows a warning in the **Apps** tab under the Distractio
 
 Click **Allow** next to _Block distracting sites_. The VPN is torn down and the phone goes back to resolving addresses normally. Your list of blocked sites is kept, so turning the filter on again restores it.
 
-Private DNS stays on _Automatic_ — see above.
+Private DNS is unlocked, and a provider you had chosen before is put back. If you had not chosen one, it stays on _Automatic_ — see above.
