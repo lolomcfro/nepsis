@@ -13,8 +13,9 @@ import java.net.InetAddress
  * Tracks the DNS servers handed out by the real network underneath the filter's VPN.
  *
  * ConnectivityManager.activeNetwork is no use here: this app is subject to its own VPN, so it gets
- * the VPN back, whose only DNS server is our fake one. A default NetworkRequest matches only
- * networks that are not VPNs.
+ * the VPN back, whose only DNS server is our fake one. A NetworkRequest matches only networks that
+ * are not VPNs unless told otherwise. It also has to ask for INTERNET: without that, local-only
+ * Wi-Fi (a camera, say) and carrier MMS networks match too, and could outrank the real one.
  */
 class NetworkDnsServers(
     context: Context,
@@ -49,7 +50,11 @@ class NetworkDnsServers(
 
     fun start() {
         try {
-            connectivity.registerNetworkCallback(NetworkRequest.Builder().build(), callback)
+            val request =
+                NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+            connectivity.registerNetworkCallback(request, callback)
         } catch (e: Exception) {
             // The filter still works without this; it just has no fallback resolver.
             Log.e(TAG, "cannot watch networks, no fallback DNS: $e")

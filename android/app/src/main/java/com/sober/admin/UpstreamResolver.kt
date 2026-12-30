@@ -6,6 +6,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Forwards one DNS query to a real resolver and returns the raw reply.
@@ -28,12 +29,16 @@ class UpstreamResolver(
     private val deadlineMs: Long = 5_000,
     private val skipHedgeMs: Long = 60_000,
 ) {
-    // Once the network's servers have had to cover for the primary, ask both at once for a while
-    // rather than making every lookup sit out the delay. Expires so the primary gets retried.
+    // Once the primary has stayed silent several times running, ask both at once for a while
+    // rather than making every lookup sit out the delay. Not after a single miss: the nearby
+    // server nearly always wins that race, so one lost packet would hand it every lookup.
+    // Expires so the primary gets retried, and ends early if the primary answers.
     @Volatile private var hedgeImmediatelyUntil = 0L
+    private val primaryMisses = AtomicInteger()
 
     /** Forget what was learned about the primary. Call when the network changes. */
     fun reset() {
+        primaryMisses.set(0)
         hedgeImmediatelyUntil = 0L
     }
 
@@ -47,8 +52,11 @@ class UpstreamResolver(
             val asked = mutableSetOf<InetAddress>()
             val hedgeAt = if (start < hedgeImmediatelyUntil) start else start + hedgeDelayMs
             var hedged = false
-            var refusal: ByteArray? = null
-            var refusals = 0
+            var deadline = start + deadlineMs
+            // An error reply is held back, since another server might do better, and passed on
+            // if none does.
+            var failure: ByteArray? = null
+            var failures = 0
 
             // A send that fails outright (no route, say) has nothing to wait for.
             var primaryFailed = !send(socket, query, primary, asked)
@@ -60,12 +68,12 @@ class UpstreamResolver(
                     networkServers().filter { it != primary }.take(MAX_NETWORK_SERVERS)
                         .forEach { send(socket, query, it, asked) }
                 }
-                if (hedged && refusals >= asked.size) return refusal
+                if (hedged && failures >= asked.size) return failure
 
-                val waitUntil = if (hedged) start + deadlineMs else hedgeAt
+                val waitUntil = if (hedged) deadline else hedgeAt
                 val remaining = waitUntil - now()
                 if (remaining <= 0) {
-                    if (hedged) return refusal
+                    if (hedged) return failure
                     continue
                 }
                 socket.soTimeout = remaining.toInt()
@@ -80,19 +88,33 @@ class UpstreamResolver(
                 if (!answers(reply, query)) continue
 
                 val fromPrimary = packet.address == primary
-                if (rcode(reply) == RCODE_REFUSED) {
-                    // The server will not serve us; another one might. Kept in case none does.
-                    refusals++
-                    refusal = refusal ?: reply
+                if (rcode(reply) in FAILURE_RCODES) {
+                    if (failure == null) {
+                        failure = reply
+                        // There is something to return now, so don't sit out the full deadline
+                        // for a server that may never answer.
+                        deadline = minOf(deadline, now() + hedgeDelayMs)
+                    }
+                    failures++
                     if (fromPrimary) primaryFailed = true
                     continue
                 }
-                // Only when the primary had its head start and wasted it. In a race the nearby
-                // server nearly always wins, which says nothing about the primary.
-                if (!fromPrimary && start >= hedgeImmediatelyUntil) hedgeImmediatelyUntil = now() + skipHedgeMs
+                if (fromPrimary) {
+                    reset()
+                } else if (!primaryFailed && start >= hedgeImmediatelyUntil) {
+                    // The primary had its head start and stayed silent.
+                    notePrimaryMiss()
+                }
                 return reply
             }
         }
+    }
+
+    private fun notePrimaryMiss() {
+        if (primaryMisses.incrementAndGet() < MISSES_BEFORE_RACING) return
+        hedgeImmediatelyUntil = now() + skipHedgeMs
+        // One more miss after the window expires is enough to reopen it.
+        primaryMisses.set(MISSES_BEFORE_RACING - 1)
     }
 
     private fun send(
@@ -128,6 +150,9 @@ class UpstreamResolver(
         const val DNS_HEADER_SIZE = 12
         const val MAX_REPLY_SIZE = 4096
         const val MAX_NETWORK_SERVERS = 3
-        const val RCODE_REFUSED = 5
+        const val MISSES_BEFORE_RACING = 3
+
+        // FORMERR, SERVFAIL, NOTIMP, REFUSED. NXDOMAIN (3) is a real answer.
+        val FAILURE_RCODES = setOf(1, 2, 4, 5)
     }
 }

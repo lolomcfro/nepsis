@@ -88,20 +88,69 @@ class UpstreamResolverTest {
 
     // The bug: a network that blocks the primary used to leave every lookup unanswered.
     @Test
-    fun `a silent primary falls back to the network and is not waited for again`() {
+    fun `a persistently silent primary falls back and stops being waited for`() {
         val primary = FakeServer(primaryAddress, 0) { emptyList() }
         FakeServer(networkAddress, primary.socket.localPort) { listOf(reply(it, 2)) }
         val resolver = resolver(primary.socket.localPort)
 
-        val first = timed { assertArrayEquals(reply(query, 2), resolver.resolve(query)) }
-        val second = timed { assertArrayEquals(reply(query, 2), resolver.resolve(query)) }
-        assertTrue("first lookup took $first ms", first >= 290)
-        assertTrue("second lookup took $second ms", second < 200)
+        repeat(3) {
+            val took = timed { assertArrayEquals(reply(query, 2), resolver.resolve(query)) }
+            assertTrue("lookup $it took $took ms", took >= 290)
+        }
+        val raced = timed { assertArrayEquals(reply(query, 2), resolver.resolve(query)) }
+        assertTrue("raced lookup took $raced ms", raced < 200)
 
         // A new network gets a fresh start.
         resolver.reset()
         val afterReset = timed { resolver.resolve(query) }
         assertTrue("lookup after reset took $afterReset ms", afterReset >= 290)
+    }
+
+    @Test
+    fun `scattered misses do not take lookups away from a working primary`() {
+        val seen = AtomicInteger()
+        // Drops every other query, so it never misses twice in a row.
+        val primary =
+            FakeServer(primaryAddress, 0) { if (seen.incrementAndGet() % 2 == 1) emptyList() else listOf(reply(it, 1)) }
+        val network = FakeServer(networkAddress, primary.socket.localPort) { listOf(reply(it, 2)) }
+        val resolver = resolver(primary.socket.localPort, hedgeDelayMs = 100)
+        repeat(8) { resolver.resolve(query) }
+        assertEquals(4, network.queries.get())
+    }
+
+    @Test
+    fun `an error from the network does not beat a good answer from the primary`() {
+        val primary =
+            FakeServer(primaryAddress, 0) {
+                Thread.sleep(400)
+                listOf(reply(it, 1))
+            }
+        FakeServer(networkAddress, primary.socket.localPort) { listOf(reply(it, 2, rcode = 2)) }
+        assertArrayEquals(reply(query, 1), resolver(primary.socket.localPort).resolve(query))
+    }
+
+    @Test
+    fun `a server failure from the primary is retried on the network`() {
+        val primary = FakeServer(primaryAddress, 0) { listOf(reply(it, 1, rcode = 2)) }
+        FakeServer(networkAddress, primary.socket.localPort) { listOf(reply(it, 2)) }
+        assertArrayEquals(reply(query, 2), resolver(primary.socket.localPort).resolve(query))
+    }
+
+    @Test
+    fun `a nonexistent name is an answer`() {
+        val primary = FakeServer(primaryAddress, 0) { listOf(reply(it, 1, rcode = 3)) }
+        val network = FakeServer(networkAddress, primary.socket.localPort) { listOf(reply(it, 2)) }
+        assertArrayEquals(reply(query, 1, rcode = 3), resolver(primary.socket.localPort).resolve(query))
+        assertEquals(0, network.queries.get())
+    }
+
+    @Test
+    fun `a refusal is not held until the deadline for a silent server`() {
+        val primary = FakeServer(primaryAddress, 0) { listOf(reply(it, 1, rcode = 5)) }
+        FakeServer(networkAddress, primary.socket.localPort) { emptyList() }
+        val resolver = resolver(primary.socket.localPort)
+        val took = timed { assertArrayEquals(reply(query, 1, rcode = 5), resolver.resolve(query)) }
+        assertTrue("took $took ms", took < 700)
     }
 
     @Test
